@@ -8,6 +8,7 @@ import json
 import os
 import queue
 import random
+import re
 import secrets
 import sys
 import threading
@@ -19,7 +20,7 @@ sys.path.insert(0, HERE)
 import mafia_core as core  # noqa: E402
 import desk as deskmod  # noqa: E402
 
-VERSION = "2.5"
+VERSION = "2.6"
 # 설정(닉네임·고유 ID·창 위치)은 PC마다 따로 — 게임 폴더를 압축해 나눠줘도 ID가 겹치지 않게
 APPDIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SnBMafia")
 SETTINGS = os.path.join(APPDIR, "settings.json")
@@ -659,6 +660,15 @@ class App:
         self.txt.tag_configure("dead", foreground="#8a8f9c")
         self.txt.tag_configure("me", foreground="#2457c5")
         self.txt.tag_configure("name", font=self.f(10, True))
+        self.txt.tag_configure("sysc", justify="center", foreground="#5b6478", font=self.f(9), spacing1=self.px(7),
+                               spacing3=self.px(5))
+        self.txt.tag_configure("privl", foreground=GOLD, font=self.f(9, True), spacing1=self.px(4), spacing3=self.px(3))
+        self.txt.tag_configure("head", font=self.f(9, True), spacing1=self.px(8))
+        self.txt.tag_configure("body", lmargin1=self.px(14), lmargin2=self.px(14), rmargin=self.px(40), spacing1=self.px(2),
+                               spacing3=self.px(1))
+        self.txt.tag_configure("mine", justify="right", lmargin1=self.px(40), lmargin2=self.px(40), spacing1=self.px(6),
+                               spacing3=self.px(2))
+        self.txt.tag_configure("minebg", background="#d9e6ff", foreground="#1b2a4a")
         self.txt.tag_configure("flag", background="#fff1c2")
         self.txt.bind("<Double-Button-1>", self.flag_line)
         for txt, d in (("◀", -1), ("▶", 1)):
@@ -810,6 +820,9 @@ class App:
         i = t.index(f"@{e.x},{e.y}")
         a, b = t.index(f"{i} linestart"), t.index(f"{i} lineend")
         line = t.get(a, b).strip()
+        for tg in t.tag_names(i):                             # 이름이 윗줄에 있어도 '이름: 말' 로 기록
+            if tg.startswith("msg") and tg[3:].isdigit() and int(tg[3:]) < len(getattr(self, "_msgs", [])):
+                line = self._msgs[int(tg[3:])]
         if not line:
             return "break"
         t.tag_add("flag", a, b)
@@ -823,19 +836,63 @@ class App:
         self.add_line("priv", f"🚩 표시했어요: {line[:30]}")
         return "break"
 
+    def color_of(self, name):
+        """사람마다 고정 색 (게임 중엔 목록 동그라미 색과 같게)."""
+        c = getattr(self, "ncol", {}).get(name)
+        if c:
+            return c
+        h = sum(ord(ch) for ch in name or "?")
+        return core.COLORS[h % len(core.COLORS)]
+
+    def ctag(self, col, kind):
+        """색별 태그: name(진한 글자) / bg(옅은 말풍선 바탕) / bar(색 막대)."""
+        key = f"{kind}_{col.lstrip('#')}"
+        if key not in getattr(self, "_ctags", set()):
+            self.__dict__.setdefault("_ctags", set()).add(key)
+            r, g, b = int(col[1:3], 16), int(col[3:5], 16), int(col[5:7], 16)
+            if kind == "name":
+                self.txt.tag_configure(key, foreground="#%02x%02x%02x" % (int(r * .55), int(g * .55), int(b * .55)))
+            elif kind == "bg":
+                self.txt.tag_configure(key, background="#%02x%02x%02x" % (int(r + (255 - r) * .78), int(g + (255 - g) * .78),
+                                                                          int(b + (255 - b) * .78)))
+            else:
+                self.txt.tag_configure(key, foreground=col)
+        return key
+
     def add_line(self, kind, text, name="", mine=False):
+        """카톡처럼: 말한 사람 색 동그라미 + 이름(연속이면 생략) + 옅은 색 말풍선, 내 말은 오른쪽, 사회자는 가운데."""
         if not mine:
             self.flash_until = time.time() + 3.5
         t = self.txt
         t.configure(state="normal")
-        tag = {"sys": "sys", "mafia": "mafia", "dead": "dead", "priv": "priv"}.get(kind)
-        if kind == "mafia":
-            t.insert("end", "[마피아] ", ("mafia", "name"))
-        if kind == "dead":
-            t.insert("end", "[유령] ", ("dead", "name"))
-        if name:
-            t.insert("end", name + "  ", ("name", "me" if mine else (tag or "")))
-        t.insert("end", text + "\n", ("me" if mine else tag) or ())
+        now = time.time()
+        msgs = self.__dict__.setdefault("_msgs", [])
+        mt = f"msg{len(msgs)}"
+        msgs.append(f"{name}: {text}" if name else text)
+        if kind in ("sys", "priv") or not name:
+            t.insert("end", text + "\n", ("sysc" if kind == "sys" else "privl", mt))
+            self._last_spk = None
+        elif mine:
+            pre = {"mafia": "[마피아] ", "dead": "[유령] "}.get(kind, "")
+            t.insert("end", " " + pre + text + " ", ("mine", "minebg", mt))
+            t.insert("end", "\n", ("mine",))
+            self._last_spk = (name, kind, True)
+            self._last_spk_t = now
+        else:
+            col = self.color_of(name)
+            if kind == "mafia":
+                col = "#d33b45"
+            elif kind == "dead":
+                col = "#8a8f9c"
+            same = getattr(self, "_last_spk", None) == (name, kind, False) and now - getattr(self, "_last_spk_t", 0) < 30
+            if not same:
+                pre = {"mafia": "🔪 ", "dead": "👻 "}.get(kind, "")
+                t.insert("end", "● ", ("head", self.ctag(col, "bar")))
+                t.insert("end", pre + name + "\n", ("head", self.ctag(col, "name")))
+            t.insert("end", " " + text + " ", ("body", self.ctag(col, "bg"), mt))
+            t.insert("end", "\n", ("body",))
+            self._last_spk = (name, kind, False)
+            self._last_spk_t = now
         t.configure(state="disabled")
         t.see("end")
 
@@ -918,6 +975,8 @@ class App:
                 + f"\n   {core.next_tier_hint(g, w)}")
 
     def show_stats(self):
+        self.open_tiers()
+        return
         self.add_line("priv", self.stats_text())
         tb = "  ".join(f"{n}" + (f" {int(r * 100)}%↑" if r else " 배치") + (f"·{gm}판" if gm > 5 else "")
                        for k, n, c, r, gm in core.TIERS)
@@ -1081,6 +1140,7 @@ class App:
             self._ev_seen = max([e["id"] for e in v.get("ev", [])] + [0])   # 새 판: 지난 연출은 건너뜀
         first = self.last_seq == 0
         self.view, self.view_at = v, now
+        self.ncol = {p["n"]: p["c"] for p in v.get("players", []) if p.get("c")}
         if v.get("phase") == "end" and v.get("winner"):
             self.record_result(gid, v)
         for c in v.get("chat", []):
@@ -1089,6 +1149,11 @@ class App:
                 k = c["k"]
                 if k == "sys":
                     self.add_line("priv" if c.get("p") else "sys", c["x"])
+                    if not first and not c.get("p"):
+                        try:
+                            self.sys_fx(c["x"], v)
+                        except Exception:
+                            pass
                 else:
                     self.add_line(k, c["x"], c["n"], c.get("me"))
                     if not first and c.get("w"):
@@ -1258,7 +1323,31 @@ class App:
         except Exception:
             return False
 
+    def glove_photo(self, tier, size):
+        key = (tier, int(size))
+        cache = self.__dict__.setdefault("_gloves", {})
+        if key not in cache:
+            try:
+                from PIL import ImageTk
+                sc = deskmod.SC["v"]
+                deskmod.SC["v"] = 1
+                try:
+                    im = deskmod.glove_img(tier, int(size))
+                finally:
+                    deskmod.SC["v"] = sc
+                cache[key] = ImageTk.PhotoImage(im, master=self.root)
+            except Exception:
+                cache[key] = None
+        return cache[key]
+
     def draw_glove(self, cv, x, y, r, tier):
+        ph = self.glove_photo(tier, r * 2.2)
+        if ph is not None:
+            cv.create_image(x, y, image=ph)
+            return
+        self._draw_glove_shapes(cv, x, y, r, tier)
+
+    def _draw_glove_shapes(self, cv, x, y, r, tier):
         """🧤 작은 벙어리장갑 (티어 색). 별 장갑은 별 무늬."""
         t = core.TIER[tier]
         col = "#%02x%02x%02x" % t["color"]
@@ -1467,8 +1556,70 @@ class App:
             elif k == "free":
                 d.fx(e["who"], "jump", 2)
 
+    def sys_fx(self, x, v):
+        """사회자 공지 → 바탕화면 연출 (배너 · 흔들림 · 캐릭터 동작)."""
+        ids = {p["n"]: p["id"] for p in v.get("players", [])}
+        nm = lambda pat: (re.search(pat, x) or [None, ""])[1]
+        B = self.desk.banner
+        if x.startswith("🔥"):
+            n = nm(r"(\d+)명 남았")
+            B("운명의 시간", f"{n}명 남았어요 · 오늘 투표가 승부를 가려요", color=(255, 120, 60, 255), tint="#1a0500", dim=.5, shake=True)
+        elif x.startswith("📊 투표 결과"):
+            top = re.search(r"투표 결과: (\S+) (\d+)표", x)
+            if top:
+                B("투표 결과", f"최다 득표 · {top[1]} {top[2]}표", color=(255, 210, 90, 255), tint="#140c00", dim=.3)
+                if top[1] in ids:
+                    self.desk.fx(ids[top[1]], "surprise", 3)
+        elif x.startswith("동점"):
+            B("동점!", "아무도 처형되지 않아요", color=(220, 224, 235, 255), tint="#05070d", dim=.3)
+        elif x.startswith("모두 기권"):
+            B("전원 기권", "오늘은 아무도 처형되지 않아요", color=(220, 224, 235, 255), tint="#05070d", dim=.3)
+        elif x.startswith("🙏"):
+            n = nm(r"🙏 (\S+?)님이")
+            B("살았다!", f"{n}님 생존", color=(120, 230, 140, 255), tint="#001405", dim=.35)
+            if n in ids:
+                self.desk.fx(ids[n], "dance", 3.5)
+        elif x.startswith("🏛"):
+            n = nm(r"🏛 (\S+?)님은")
+            B("정치인 특권!", f"{n}님은 투표로 처형되지 않아요", color=(200, 160, 255, 255), tint="#0c0414", dim=.4, shake=True)
+        elif x.startswith("💉"):
+            n = nm(r"💉 (\S+?)님이")
+            B("치료 성공!", f"의사가 {n}님을 살렸어요", color=(130, 235, 170, 255), tint="#00140a", dim=.4)
+            if n in ids:
+                self.desk.fx(ids[n], "jump", 2.5)
+        elif x.startswith("🪖"):
+            n = nm(r"🪖 (\S+?)님이")
+            B("버텨 냈다!", f"{n}님은 군인", color=(170, 205, 255, 255), tint="#00081a", dim=.4, shake=True)
+            if n in ids:
+                self.desk.fx(ids[n], "jump", 2.5)
+        elif x.startswith("🌅"):
+            B("평화로운 밤", "아무도 죽지 않았어요", color=(255, 226, 170, 255), tint="#120a00", dim=.3)
+        elif x.startswith("📰"):
+            r = re.search(r"결과 (\S+?)님의 직업은 \[(\S+)\]", x)
+            if r:
+                maf = r[2] in core.MAFIA_TEAM
+                B("특종!", f"{r[1]}님 = {r[2]}", color=(255, 80, 90, 255) if maf else (150, 200, 255, 255),
+                  tint="#1a0003" if maf else "#00081a", dim=.45, shake=maf)
+                if r[1] in ids:
+                    self.desk.fx(ids[r[1]], "surprise" if maf else "jump", 3)
+
     def phase_effects(self, v):
         ph = v.get("phase")
+        if ph == "vote" and self.prev_phase != "vote":
+            self.desk.banner("투표 시간", "처형할 사람을 고르세요", color=(255, 214, 102, 255), tint="#120c00", dim=.25)
+        if ph == "defense" and self.prev_phase != "defense":
+            acc = next((p["id"] for p in v["players"] if p.get("n") == v.get("accused")), None)
+            if acc:
+                self.desk.fx(acc, "surprise", 3)
+        if ph == "end" and self.prev_phase not in ("end", None) and v.get("winner"):
+            win = v["winner"]
+            B = self.desk.banner
+            B("시민 승리!" if win == "시민" else "마피아 승리!", "직업이 공개됐어요",
+              color=(120, 190, 255, 255) if win == "시민" else (255, 70, 86, 255),
+              tint="#00081a" if win == "시민" else "#1a0003", dim=.5, shake=True)
+            for p in v["players"]:
+                team = "마피아" if p.get("r") in core.MAFIA_TEAM else "시민"
+                self.desk.fx(p["id"], "dance" if team == win else "flat", 6)
         if ph == "night" and self.prev_phase != "night":
             self.desk.banner("Night Time", f"{v.get('day', 0)}번째 밤", color=(214, 226, 255, 255),
                              tint="#00051a", dim=0.5)
@@ -1481,6 +1632,14 @@ class App:
                     sub = "당신은 죽었습니다 · 이제 유령끼리만 대화할 수 있어요"
                 else:
                     sub = f"{p['n']}님" + (f" ({p['r']})" if p.get("r") else "")
+                if ph in ("verdict", "night", "end") and p.get("r") and p["id"] != self.me:   # 투표로 처형 → 정체 공개
+                    if p["r"] in core.MAFIA_TEAM:
+                        self.desk.banner("마피아 검거!", f"{p['n']}님의 정체는 {p['r']}", color=(255, 70, 86, 255),
+                                         tint="#1a0003", dim=0.55, shake=True)
+                    else:
+                        self.desk.banner("시민이었다…", f"{p['n']}님은 {p['r']}였어요", color=(150, 180, 255, 255),
+                                         tint="#00051a", dim=0.5)
+                    continue
                 self.desk.banner("사망", sub, color=(255, 70, 86, 255), tint="#1a0003", dim=0.5)
         self.prev_phase, self.prev_alive = ph, alive
 
@@ -1631,16 +1790,16 @@ class App:
                         start, ("난이도 " + self.host.diff, self.toggle_diff, SOFT, 1),
                         ("반말 " + ("ON" if self.host.banmal else "OFF"), self.toggle_banmal, SOFT, 1),
                         ("💣 " + ("ON" if self.host.bomb else "OFF"), self.toggle_bomb, SOFT, 1),
-                        ("🧤 내 전적", self.show_stats, SOFT, 1)]
+                        ("🧤 티어판", self.show_stats, SOFT, 1)]
             else:
                 dd = (self.lobby or {}).get("diff", "중")
                 if self.my_ready:
                     hint = f"✅ 준비 완료! 방장이 시작하길 기다려요  ·  난이도 {dd}"
-                    btns = [("📋 직업판 보기", self.open_board, SOFT), ("🧤 내 전적", self.show_stats, SOFT),
+                    btns = [("📋 직업판 보기", self.open_board, SOFT), ("🧤 티어판", self.show_stats, SOFT),
                             ("준비 취소", self.toggle_ready, SOFT)]
                 else:
                     hint = f"준비 버튼을 눌러 주세요 👋  ·  난이도 {dd}: {core.DIFF_DESC.get(dd, '')}"
-                    btns = [("📋 직업판 보기", self.open_board, SOFT), ("🧤 내 전적", self.show_stats, SOFT),
+                    btns = [("📋 직업판 보기", self.open_board, SOFT), ("🧤 티어판", self.show_stats, SOFT),
                             ("✅ 준비", self.toggle_ready, ACCENT)]
         elif ph == "night":
             if me.get("act"):
@@ -1725,6 +1884,12 @@ class App:
             if r not in rows:
                 rows[r] = tk.Frame(self.act_fr, bg=BG)
                 rows[r].pack(side="top", fill="x", pady=(0, self.px(3)))
+        if self.view:                                        # 게임 중엔 항상 투표판·티어판
+            if 0 not in rows:
+                rows[0] = tk.Frame(self.act_fr, bg=BG)
+                rows[0].pack(side="top", fill="x")
+            self.btn(rows[0], "🧤", self.open_tiers, SOFT, small=True).pack(side="right", padx=self.px(2))
+            self.btn(rows[0], "🗳 투표판", self.open_votes, SOFT, small=True).pack(side="right", padx=self.px(2))
         order = sorted(btns, key=lambda b: 0 if "시작" in b[0] else 1)   # 시작 버튼은 먼저 오른쪽에 자리 잡기
         for b in order:
             text, cmd, col = b[:3]
@@ -1734,6 +1899,165 @@ class App:
             else:
                 side = "right" if "시작" in text else "left"
                 self.btn(fr, text, cmd, col, small=True).pack(side=side, padx=self.px(3))
+
+    # ------------------------------------------------ 🗳 투표판
+    def popup(self, attr, title, w=460, h=600):
+        tk = self.tk
+        old = getattr(self, attr, None)
+        if old and old.winfo_exists():
+            old.destroy()
+        b = tk.Toplevel(self.root)
+        setattr(self, attr, b)
+        b.title(title)
+        b.configure(bg=BG)
+        b.attributes("-topmost", True)
+        x, y = self.root.winfo_rootx(), self.root.winfo_rooty()
+        bw, bh = self.px(w), min(self.px(h), self.root.winfo_screenheight() - self.px(80))
+        b.geometry(f"{bw}x{bh}+{max(0, x - bw - self.px(10))}+{max(0, y)}")
+        cv = tk.Canvas(b, bg=BG, highlightthickness=0)
+        sb = tk.Scrollbar(b, command=cv.yview)
+        cv.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y")
+        cv.pack(side="left", fill="both", expand=True)
+        body = tk.Frame(cv, bg=BG)
+        win = cv.create_window((self.px(12), self.px(10)), window=body, anchor="nw")
+        body.bind("<Configure>", lambda e: cv.configure(scrollregion=(0, 0, e.width, e.height + self.px(20))))
+        cv.bind("<Configure>", lambda e: cv.itemconfigure(win, width=e.width - self.px(24)))
+        b.bind("<MouseWheel>", lambda e: cv.yview_scroll(-1 if e.delta > 0 else 1, "units"))
+        b.bind("<Button-4>", lambda e: cv.yview_scroll(-1, "units"))
+        b.bind("<Button-5>", lambda e: cv.yview_scroll(1, "units"))
+        return b, body
+
+    def chip(self, parent, text, col, fg=TXT):
+        tk = self.tk
+        f = tk.Frame(parent, bg=col)
+        dot = tk.Label(f, text="●", bg=col, fg=self.color_of(text), font=self.f(9))
+        dot.pack(side="left", padx=(self.px(4), 0))
+        tk.Label(f, text=text, bg=col, fg=fg, font=self.f(9, True)).pack(side="left", padx=(self.px(2), self.px(6)),
+                                                                          pady=self.px(1))
+        return f
+
+    def open_votes(self):
+        """🗳 투표판: 날짜별로 누가 누구를 찍었는지 · 찬반 · 결과."""
+        tk = self.tk
+        v = self.view or {}
+        _, body = self.popup("vboard", "🗳 투표판", 470, 640)
+        tk.Label(body, text="🗳 투표판", bg=BG, fg=TXT, font=self.f(14, True), anchor="w").pack(fill="x")
+        tk.Label(body, text="끝난 투표만 보여요. 투표 중에는 비공개 (소신 투표)", bg=BG, fg=SUB, font=self.f(9),
+                 anchor="w").pack(fill="x", pady=(0, self.px(8)))
+        vl = v.get("vlog") or []
+        if not vl:
+            tk.Label(body, text="아직 끝난 투표가 없어요.", bg=BG, fg=SUB, font=self.f(10)).pack(pady=self.px(20))
+            return
+        for day in reversed(vl):
+            card = tk.Frame(body, bg=PANEL, highlightthickness=1, highlightbackground=LINE)
+            card.pack(fill="x", pady=self.px(4))
+            head = tk.Frame(card, bg=PANEL)
+            head.pack(fill="x", padx=self.px(10), pady=(self.px(6), self.px(2)))
+            tk.Label(head, text=f"{day['day']}일째 투표", bg=PANEL, fg=TXT, font=self.f(11, True)).pack(side="left")
+            if day.get("result"):
+                rc = RED if day["result"].startswith("처형") else "#2f9e44"
+                tk.Label(head, text=f"{day['target']} → {day['result']}", bg=PANEL, fg=rc, font=self.f(10, True)).pack(side="right")
+            got = {}
+            for who, tg in day["votes"]:
+                got.setdefault(tg, []).append(who)
+            mx = max([len(w) for k, w in got.items() if k] + [1])
+            for tg, ws in sorted(got.items(), key=lambda kv: (kv[0] is None, -len(kv[1]))):
+                row = tk.Frame(card, bg=PANEL)
+                row.pack(fill="x", padx=self.px(10), pady=self.px(2))
+                lab = tg or "기권"
+                tk.Label(row, text=lab, bg=PANEL, fg=SUB if tg is None else TXT, width=7, anchor="w",
+                         font=self.f(10, True)).pack(side="left")
+                bar = tk.Canvas(row, bg=PANEL, highlightthickness=0, width=self.px(60), height=self.px(14))
+                bar.pack(side="left")
+                if tg:
+                    bar.create_rectangle(0, self.px(3), self.px(56) * len(ws) / mx, self.px(12), fill=self.color_of(tg), outline="")
+                tk.Label(row, text=f"{len(ws)}", bg=PANEL, fg=SUB, font=self.f(9, True)).pack(side="left", padx=(self.px(2), self.px(6)))
+                wrap = tk.Frame(row, bg=PANEL)
+                wrap.pack(side="left", fill="x", expand=True)
+                for i_, w_ in enumerate(ws):
+                    self.chip(wrap, w_, SOFT).grid(row=i_ // 3, column=i_ % 3, sticky="w", padx=self.px(2), pady=self.px(1))
+            if day.get("judge"):
+                jr = tk.Frame(card, bg=PANEL)
+                jr.pack(fill="x", padx=self.px(10), pady=(self.px(4), self.px(8)))
+                ys = [n for n, y in day["judge"] if y]
+                ns = [n for n, y in day["judge"] if not y]
+                tk.Label(jr, text=f"찬반 — 👍 {len(ys)}: " + (", ".join(ys) or "-"), bg=PANEL, fg="#c2410c",
+                         font=self.f(9), anchor="w", justify="left", wraplength=self.px(400)).pack(fill="x")
+                tk.Label(jr, text=f"         👎 {len(ns)}: " + (", ".join(ns) or "-"), bg=PANEL, fg="#1d4ed8",
+                         font=self.f(9), anchor="w", justify="left", wraplength=self.px(400)).pack(fill="x")
+
+    # ------------------------------------------------ 🧤 티어판
+    def open_tiers(self):
+        """🧤 티어판: 내 장갑 · 다음 티어까지 · 장갑 단계표 · 이 방 사람들 장갑."""
+        tk = self.tk
+        s = self.my_stats()
+        g, w = s["games"], s["wins"]
+        cur = core.tier_of(g, w)
+        t = core.TIER[cur]
+        _, body = self.popup("tboard", "🧤 티어판", 470, 700)
+        tk.Label(body, text="🧤 장갑 티어", bg=BG, fg=TXT, font=self.f(14, True), anchor="w").pack(fill="x")
+        tk.Label(body, text="승률로 장갑 색이 정해져요. 전적은 내 PC 에 저장돼서 누가 방장이든 이어져요.",
+                 bg=BG, fg=SUB, font=self.f(9), anchor="w").pack(fill="x", pady=(0, self.px(8)))
+        # 내 카드
+        card = tk.Frame(body, bg=PANEL, highlightthickness=2, highlightbackground="#%02x%02x%02x" % t["color"])
+        card.pack(fill="x", pady=self.px(4))
+        top = tk.Frame(card, bg=PANEL)
+        top.pack(fill="x", padx=self.px(12), pady=self.px(10))
+        ph = self.glove_photo(cur, self.px(64))
+        if ph is not None:
+            tk.Label(top, image=ph, bg=PANEL).pack(side="left")
+        info = tk.Frame(top, bg=PANEL)
+        info.pack(side="left", fill="x", expand=True, padx=self.px(12))
+        tk.Label(info, text=f"{self.nick or '나'}  ·  {t['name']}", bg=PANEL, fg=TXT, font=self.f(14, True), anchor="w").pack(fill="x")
+        wr = f"{w * 100 / g:.0f}%" if g else "-"
+        tk.Label(info, text=f"{g}판 {w}승 {g - w}패  ·  승률 {wr}  ·  연승 {s['streak']} (최고 {s['best']})", bg=PANEL, fg=SUB,
+                 font=self.f(10), anchor="w").pack(fill="x")
+        tk.Label(info, text="🎯 " + core.next_tier_hint(g, w), bg=PANEL, fg=GOLD, font=self.f(10, True), anchor="w").pack(fill="x")
+        rec = s["recent"][-15:]
+        if rec:
+            rr = tk.Frame(card, bg=PANEL)
+            rr.pack(fill="x", padx=self.px(12), pady=(0, self.px(8)))
+            tk.Label(rr, text="최근", bg=PANEL, fg=SUB, font=self.f(9)).pack(side="left", padx=(0, self.px(6)))
+            for r_ in rec:
+                tk.Label(rr, text="승" if r_ else "패", bg="#2f9e44" if r_ else "#adb5bd", fg="white",
+                         font=self.f(8, True), width=2).pack(side="left", padx=1)
+        bd = [(d_, v_) for d_, v_ in s["by_diff"].items() if v_[0]]
+        if bd:
+            tk.Label(card, text="난이도별  " + "   ".join(f"{d_}: {v_[1]}승 / {v_[0]}판" for d_, v_ in bd), bg=PANEL, fg=SUB,
+                     font=self.f(9), anchor="w").pack(fill="x", padx=self.px(12), pady=(0, self.px(8)))
+        # 단계표
+        tk.Label(body, text="장갑 단계", bg=BG, fg=TXT, font=self.f(11, True), anchor="w").pack(fill="x", pady=(self.px(10), self.px(4)))
+        for k, n, c, r, gm in reversed(core.TIERS):
+            row = tk.Frame(body, bg=PANEL if k != cur else "#fff7db", highlightthickness=1,
+                           highlightbackground=LINE if k != cur else "#%02x%02x%02x" % c)
+            row.pack(fill="x", pady=self.px(2))
+            ph = self.glove_photo(k, self.px(30))
+            if ph is not None:
+                tk.Label(row, image=ph, bg=row["bg"]).pack(side="left", padx=self.px(8), pady=self.px(4))
+            tk.Label(row, text=n, bg=row["bg"], fg=TXT, font=self.f(11, True), width=8, anchor="w").pack(side="left")
+            cond = "배치 중 (5판 미만)" if r is None else (f"승률 {int(r * 100)}% 이상" if r else "승률 40% 미만") + \
+                (f" · {gm}판 이상" if gm > 5 else "")
+            tk.Label(row, text=cond, bg=row["bg"], fg=SUB, font=self.f(9), anchor="w").pack(side="left", fill="x", expand=True)
+            if k == cur:
+                tk.Label(row, text="← 나", bg=row["bg"], fg=GOLD, font=self.f(10, True)).pack(side="right", padx=self.px(8))
+        # 이 방 사람들
+        v, lb = self.view, self.lobby or {}
+        ppl = [(p["n"], p.get("tier"), p.get("ai")) for p in (v or {}).get("players", [])] or \
+              [(m_["nick"], m_.get("tier"), False) for m_ in lb.get("members", [])]
+        if ppl:
+            tk.Label(body, text="이 방 장갑", bg=BG, fg=TXT, font=self.f(11, True), anchor="w").pack(fill="x", pady=(self.px(10), self.px(4)))
+            grid = tk.Frame(body, bg=BG)
+            grid.pack(fill="x")
+            for i_, (n_, tr, ai) in enumerate(ppl):
+                cell = tk.Frame(grid, bg=PANEL, highlightthickness=1, highlightbackground=LINE)
+                cell.grid(row=i_ // 3, column=i_ % 3, sticky="ew", padx=self.px(2), pady=self.px(2))
+                ph = self.glove_photo(tr or "white", self.px(22))
+                if ph is not None:
+                    tk.Label(cell, image=ph, bg=PANEL).pack(side="left", padx=self.px(4))
+                tk.Label(cell, text=n_[:7] + (" ·AI" if ai else ""), bg=PANEL, fg=TXT, font=self.f(9, True)).pack(side="left", pady=self.px(4))
+            for c_ in range(3):
+                grid.grid_columnconfigure(c_, weight=1)
 
     # ------------------------------------------------ 직업판
     def board_state(self):

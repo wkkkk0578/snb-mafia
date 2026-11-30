@@ -152,7 +152,8 @@ def main():
             check("투표권 없음: 투표 못 함", not g.vote(victim, None) and not g.targets(victim))
         if pen == "noability":
             s.until(lambda: g.phase == "night", 300)
-            check("능력 사용 불가: 그날 밤 봉인", not g._can_act(g.players[victim]))
+            check("능력 사용 불가: 그날 밤 봉인" + (" (게임이 먼저 끝남)" if g.phase == "end" else ""),
+                  g.phase == "end" or not g._can_act(g.players[victim]))
     for res in ("pass", "novote", "noability", "jail", "lost"):
         s = bomb_day(seed=5, test=dict(bomb_force=True, penalty="roulette", roulette=res))
         g = s.g

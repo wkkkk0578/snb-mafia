@@ -561,6 +561,10 @@ GENERIC_CASE_B.update({
                      "혼자는 안 가. {t}도 한번 봐봐"],
     "dismiss": ["{x} 말은 이제 안 들을래", "마피아가 찍는 사람이면 오히려 시민이겠지", "{x} 물귀신 작전이네 ㅋㅋ"],
 })
+GENERIC_CASE["news"] = ["{r}"]
+GENERIC_CASE_B["news"] = ["{r}"]
+GENERIC_CASE["endgame"] = ["이제 진짜 정해야 돼요. 전 {x}님 찍을게요. {r}", "마피아는 {x}님이에요. {r}", "{x}님이에요. 확실해요. {r}"]
+GENERIC_CASE_B["endgame"] = ["이제 진짜 정해야 돼. 난 {x} 찍는다. {r}", "마피아는 {x}야. {r}", "{x}야. 확실해. {r}"]
 GENERIC_CASE["count_case"] = ["머릿수 한번 세 볼게요. {r}", "계산해 보면요, {r}"]
 GENERIC_CASE_B["count_case"] = ["머릿수 한번 세 보자. {r}", "계산해 보면, {r}"]
 GENERIC.update(GENERIC_CASE)
@@ -658,7 +662,7 @@ INTENT_DESC = {
     "ans_vague": "{x}의 질문(\"{q}\")에 아직 잘 모르겠다고 솔직하게 답하기",
     "ans_askback": "{x}의 질문(\"{q}\")에 바로 답하지 않고 {x}는 어떻게 생각하는지 되묻기",
     "ans_deflect": "{x}의 질문(\"{q}\")을 슬쩍 피하고 {z} 쪽으로 화제를 돌리기",
-    "vote_decide": "투표 시간. 지금까지 대화와 내 속마음 기록을 보고 처형할 사람을 정하기 (후보: {q})",
+    "vote_decide": "투표 시간. 지금까지 대화와 내 속마음 기록을 보고 처형할 사람을 정하기 (후보: {q}). 기권은 정말 아무 근거가 없을 때만 — 웬만하면 한 명 고르기",
     "judge_decide": "{x}의 처형 찬반 투표. 지금까지 대화와 {x}의 최후 변론을 보고 찬성/반대 정하기",
     "night_decide": "밤. 내 능력을 쓸 대상을 후보 중에서 고르기 (후보: {q})",
     "fu_dig_c": "{x}가 {y}은(는) 아닌 것 같다고 함(\"{q}\"). 왜 {y}을(를) 믿는지 묻기",
@@ -819,6 +823,8 @@ for _k in list(TEMPER_J):
         _t, _lv = _k[3:-1], int(_k[-1])
         INTENT_DESC[_k] = "{x}이(가) 나를 긁음(\"{q}\"). " + TEMPER_DESC[_t] + " — " + LEVEL_DESC[_lv]
 INTENT_DESC.update({
+    "news": "방금 사회자 공지({q})에 바로 반응해서, 그 공지로 알게 된 사실로 마피아 후보를 좁히기. 다른 얘기 말고 공지 내용에 집중. 추리(이 사실만 근거로): {r}",
+    "endgame": "결정적 순간(오늘 틀리면 짐). {x}이(가) 마피아라고 결론 내리고 근거와 함께 '오늘 {x} 찍는다'고 분명히 말하기. 근거: {r}",
     "count_case": "남은 인원과 마피아 편 수를 계산해서 오늘 투표가 얼마나 중요한지 말하기. 계산(이 숫자만): {r}",
     "expose_pile": "방금 공지로 {x}의 직업이 {r}(마피아 편)로 공개됨. 오늘은 {x}에게 투표하자고 확실하게 말하기",
     "exposed_self": "내 직업(마피아 편)이 방금 공지로 모두에게 공개됨. 더 우길 수 없으니 체념하거나 허탈하게 한마디 (남 탓 우기기 금지)",
@@ -940,24 +946,24 @@ LIMITS = dict(react=8, short_ask=12, why=8, nudge=16, quiet=16, agree=16, ask=18
               fu_bridge=20, fu_agree=18, fu_disagree=20, fu_ack=8, chime_q=16, claim_mafia=30, claim_clear=30, counter=30, defend=40, last_defense=96)
 for _k in TEMPER_INTENTS:
     LIMITS[_k] = {"1": 18, "2": 26, "3": 52}.get(_k[-1], 20)
-LIMITS.update(count_case=60, expose_pile=40, exposed_self=24, dismiss=26)
+LIMITS.update(news=80, endgame=70, count_case=60, expose_pile=40, exposed_self=24, dismiss=26)
 LIMITS.update(chat=32, accuse=34, accuse_reason=44, agree=24, doubt=32, change_mind=40, ans_plain=18, ans_reason=48,
               ans_vague=20, ans_deflect=28, ask_who=24, ask_vote=32, ask_about=30, ask_claim=30, fu_agree=30,
               fu_disagree=34, fu_share=26, fu_narrow=26, fu_challenge=28, ans_hold=30, ans_about_yes=30, ans_about_no=30,
               ans_vote=34, press=24, dead=26, reason_case=60, summarize=70, propose_vote=66, rebut=50, hypo=56,
               fact_check=34, accept=22)
-FREE_OK = ("chat", "accuse", "accuse_reason", "agree", "doubt", "change_mind", "press", "reply", "defend", "rebut",
+FREE_OK = ("news", "endgame", "chat", "accuse", "accuse_reason", "agree", "doubt", "change_mind", "press", "reply", "defend", "rebut",
            "reason_case", "summarize", "propose_vote", "hypo", "fact_check", "count_case", "ask", "ask_who", "ask_vote",
            "ask_about", "ask_claim", "dismiss", "expose_pile") + FOLLOW_INTENTS + ANSWER_INTENTS + (
            "ans_clear", "ans_hold", "ans_concede", "ans_stuck", "ans_about_yes", "ans_about_no", "ans_vote",
            "ans_claim_yes", "ans_claim_no")
-MUST_SAY = ("reply", "defend", "rebut", "fact_check") + ANSWER_INTENTS
+MUST_SAY = ("reply", "defend", "rebut", "fact_check", "endgame", "news") + ANSWER_INTENTS
 HALF_BIG = ("accuse", "accuse_reason", "doubt", "change_mind", "fu_challenge", "fu_challenge_v", "fu_press", "fu_narrow",
-            "ask_claim", "reply") + ("reason_case", "summarize", "propose_vote", "rebut", "hypo", "fact_check", "count_case")
+            "ask_claim", "reply", "endgame", "news") + ("reason_case", "summarize", "propose_vote", "rebut", "hypo", "fact_check", "count_case")
 HAIKU_KEEP = ("react", "agree", "quiet", "nudge", "self_intro", "intro_react", "end_react", "ghost", "dead", "short_ask",
               "why", "fu_ack", "chime_q", "exposed_self", "dismiss", "expose_pile")
-FACT_OK = ("dead", "ghost", "hypo", "defend", "last_defense", "end_react")
-LONG_INTENTS = ("defend", "last_defense", "reason_case", "summarize", "rebut", "hypo", "count_case")   # 길면 두 마디로 끊어 보냄
+FACT_OK = ("news", "dead", "ghost", "hypo", "defend", "last_defense", "end_react")
+LONG_INTENTS = ("defend", "last_defense", "reason_case", "summarize", "rebut", "hypo", "count_case", "endgame", "news")   # 길면 두 마디로 끊어 보냄
 CASE_INTENTS = ("reason_case", "summarize", "propose_vote", "rebut", "hypo", "fact_check", "count_case")
 ACCUSE_LIKE = ("accuse", "accuse_reason", "agree", "press", "reason_case", "propose_vote", "change_mind",
                "fu_agree", "fu_agree_c", "fu_press", "fu_challenge", "ask_about", "fu_narrow", "ans_about_yes", "ans_reason")
@@ -1137,7 +1143,7 @@ TIMES = dict(intro=8, selfintro=90, night=30, morning=7, day=100, vote=25, defen
 FAST = dict(intro=3, selfintro=12, night=8, morning=4, day=20, vote=10, defense=6, judge=5, verdict=4)   # 살아있는 사람이 없을 때
 MAX_LEN = 32          # AI 한 마디 최대 글자 수
 DIRECT = ("reply", "defend", "last_defense", "counter", "claim_mafia", "claim_clear", "self_intro")   # 먼저 내보낼 말
-DIRECT = DIRECT + ("tp_snap1", "tp_snap2", "tp_snap3", "tp_calm1", "tp_calm2", "tp_calm3", "tp_laugh1", "tp_laugh2",
+DIRECT = DIRECT + ("news", "tp_snap1", "tp_snap2", "tp_snap3", "tp_calm1", "tp_calm2", "tp_calm3", "tp_laugh1", "tp_laugh2",
                    "tp_laugh3", "tp_hurt1", "tp_hurt2", "tp_hurt3", "tp_cold2", "tp_cold3", "tp_counter1",
                    "tp_counter2", "tp_counter3", "tp_fluster1", "tp_fluster2", "tp_fluster3", "rebut", "fact_check") + FOLLOW_INTENTS + ANSWER_INTENTS + ("ans_clear", "ans_hold", "ans_concede", "ans_stuck", "ans_about_yes", "ans_about_no", "ans_vote", "ans_claim_yes", "ans_claim_no")
 
@@ -1238,6 +1244,8 @@ class Game:
         self.talk_log = []                                   # (day, 'acc'|'def', 누가, 누구) — 의심·해명 기록
         self.judge_log = []                                  # (day, 누가, 대상, 찬성?)
         self.ev_said = []                                    # (시각, 대상, 근거 종류, 누가) — 같은 근거 되풀이 방지
+        self.news = []                                       # 공지 기록 (day, kind, pid)
+        self.news_pending = []                               # 밤·아침에 생긴 공지 → 낮 시작하면 반응
         self.big_mode = "key"                                # key | half | all  (Sonnet 쓰는 범위)
         self.free_talk = True                                # Claude 가 흐름을 읽고 직접 말 만들기 (규칙은 제안만)
         self.usage = dict(sonnet=[0, 0, 0], haiku=[0, 0, 0], template=0, fallback=0)   # 횟수, 입력토큰, 출력토큰
@@ -1278,6 +1286,65 @@ class Game:
         return [self.players[i] for i in self.order if self.players[i].alive]
 
     # 모두가 아는 사실
+    def vote_board(self):
+        """투표판: 끝난 투표만 날짜별로 — 누가 누구를 찍었는지 · 찬반 · 결과."""
+        days = sorted({d for d, v, t in self.vote_log} | {d for d, v, t, y in self.judge_log})
+        out = []
+        for d in days:
+            vs = [(self.name(v), self.name(t) if t else None) for dd, v, t in self.vote_log if dd == d]
+            js = [(self.name(v), y) for dd, v, t, y in self.judge_log if dd == d]
+            jt = next((t for dd, v, t, y in self.judge_log if dd == d), None)
+            res = ""
+            if jt:
+                p = self.players[jt]
+                res = ("처형" + (f" · {p.role}" if p.revealed else "")) if (not p.alive and getattr(p, "_died", 0) == d
+                                                                         and getattr(p, "_cause", "") == "vote") else "생존"
+            out.append(dict(day=d, votes=vs, judge=js, target=self.name(jt) if jt else "", result=res))
+        return out
+
+    def _news(self, kind, pid):
+        """공지(사망·처형·특종·군인·치료) → AI 2~3명이 바로 그 내용으로 추리. 밤에 생긴 일은 낮이 시작되자마자."""
+        self.news.append(dict(day=self.day, kind=kind, pid=pid, t=self.now))
+        if self.phase in ("night", "morning"):
+            self.news_pending.append((kind, pid))
+        elif self.phase in ("verdict", "day", "vote", "judge"):
+            self._news_react(kind, pid, 1.5)
+
+    def _news_react(self, kind, pid, delay):
+        bs = [b for b in self._live_brains() if b.id != pid and b.id not in self.jailed and not self.public_mafia(b.id)]
+        if not bs:
+            return
+        bs.sort(key=lambda b: -(b.style["skill"] + self.rng.uniform(0, 2)))
+        n = 3 if kind in ("killed", "executed") and len(bs) >= 3 else 2
+        ph = self.phase
+        for i, b in enumerate(bs[:n]):
+            self.schedule(delay + i * self.rng.uniform(2.2, 3.6),
+                          lambda b=b, i=i: self.phase in (ph, "day") and b.p.alive and b.react_news(kind, pid, first=i))
+
+    def open_cands(self, me=None):
+        """아직 직업이 확정 안 된 살아 있는 사람 (= 마피아 후보)."""
+        return [o.id for o in self.alive_list() if not o.revealed and o.id != me]
+
+    def critical(self):
+        """결정적 순간: 남은 사람이 4명 이하이거나, 오늘 틀리면 마피아가 이길 수 있음."""
+        alive = len(self.alive_list())
+        if alive <= 4:
+            return True
+        m = sum(1 for o in self.players.values() if o.role in MAFIA_TEAM) - \
+            sum(1 for o in self.players.values() if not o.alive and o.revealed and o.role in MAFIA_TEAM)
+        return m > 0 and (alive - 1) - m <= m + 1
+
+    def _plan_endgame(self):
+        """결정적 순간이면 살아 있는 AI 가 모두 한 번씩 '누가 마피아인지 + 근거' 를 분명히 말함."""
+        if not self.critical():
+            return
+        alive = len(self.alive_list())
+        self.sys(f"🔥 운명의 시간 — {alive}명 남았습니다. 오늘 투표가 승부를 가릅니다!")
+        bs = [b for b in self._live_brains() if b.id not in self.jailed]
+        self.rng.shuffle(bs)
+        for i, b in enumerate(bs):
+            self.schedule(4 + i * self.rng.uniform(4, 7), lambda b=b: self.phase == "day" and b.p.alive and b.endgame())
+
     def public_role(self, pid):
         p = self.players.get(pid)
         return p.role if (p and p.revealed) else None
@@ -1887,6 +1954,12 @@ class Game:
             if b.id not in self.jailed:
                 b.on_day()
         self._plan_agenda()
+        self._plan_endgame()
+        pend, self.news_pending = self.news_pending, []
+        for i, (k, pid) in enumerate(pend):
+            self._news_react(k, pid, 1.2 + i * 6)
+        if pend:
+            self.dead_talk[self.day] = 2                       # 공지 반응이 '어젯밤 누가 죽었네' 역할을 대신
         t = getattr(self, "_exposed_pending", None)
         if t is not None:
             self._exposed_pending = None
@@ -2032,12 +2105,17 @@ class Game:
             self.sys("당신은 죽었습니다. 이제부터 관전하며 죽은 사람끼리만 대화할 수 있어요.", to=pid)
         for b in self.brains.values():
             b.on_death(pid, why)
+        if p.revealed:
+            for b in self.brains.values():
+                b.on_public_role(pid)                          # 죽어서 직업 공개 → 경찰 주장 진위 확인
+        self._news("killed" if why == "mafia" else "executed", pid)
 
     def _resolve_night(self):
         kill = self.mafia_pick if any(p.role == "마피아" for p in self.alive_list()) else None
         heals = {t for i, t in self.night.items() if self.players[i].role == "의사" and t}
         if kill and kill in heals:
             self.sys(f"💉 {self.name(kill)}님이 마피아의 공격을 받았지만 의사의 치료로 살아났습니다!")
+            self._news("saved", kill)
             kill = None
         elif kill and kill in self.shield and kill not in self.lost:
             self.shield.discard(kill)
@@ -2046,6 +2124,7 @@ class Game:
             self.sys(f"🪖 {kp.name}님이 마피아의 공격을 버텨 냈습니다! {kp.name}님은 군인입니다.")
             for b in self.brains.values():
                 b.on_public_role(kill)
+            self._news("soldier", kill)
             kill = None
         elif kill:
             self._kill(kill, "mafia")
@@ -2078,6 +2157,8 @@ class Game:
                     b.on_public_role(t)
                 if tp.role in MAFIA_TEAM and tp.alive:
                     self._exposed_pending = t                  # 아침이 되면 몰이 시작
+                else:
+                    self._news("scoop", t)
         for b in self._live_brains():
             b.on_morning()
 
@@ -2087,6 +2168,8 @@ class Game:
             if t:
                 tally[t] = tally.get(t, 0) + self.vote_weight(v)
         if not tally:
+            for v in self.votes:
+                self.vote_log.append((self.day, v, None))
             self.sys("모두 기권했습니다. 아무도 처형되지 않았어요.")
             return False
         top = max(tally.values())
@@ -2755,6 +2838,7 @@ class Game:
             free = self.free_talk and scope == "all" and intent in FREE_OK and self.phase in ("day", "vote", "defense", "judge")
             if free:
                 req["free"], req["hint"] = True, req["intent_desc"]
+                req["must"] = intent in ("news", "endgame", "fact_check", "expose_pile")   # 공지·결정적 순간은 방향 고정
             done = {"v": False}
             self.llm_busy += 1
             big = req["big"]
@@ -2815,7 +2899,7 @@ class Game:
                                         model=("sonnet" if "sonnet" in (req.get("_m") or "") else "haiku") if req.get("_m") else None,
                                         ms=req.get("_ms"), raw_len=len(raw), cut=bool(said) and len(norm(said)) < len(norm(raw)) - 2))
                 self.use_log(req, why)
-                if free and not said and why == "filtered:pass" and intent not in MUST_SAY:
+                if free and not said and why == "filtered:pass" and intent not in MUST_SAY and not self.critical():
                     return                                      # 할 말 없다고 하면 굳이 기본 대사로 채우지 않음
                 # 실패·늦음·걸러짐 → 기본 대사로 (조용해지지 않게)
                 self.inbox.put((pid, said or text, scope, kind, phase, day, intent, to))
@@ -2872,7 +2956,10 @@ class Game:
             if kind == "vote_decide":
                 v = d.get("vote", "")
                 if v in ("기권", "없음", "abstain"):
-                    self.vote(pid, None)
+                    if b and (self.critical() or b.has_lead()):
+                        b._cast()                              # 감이 있으면 기권 대신 한 명
+                    else:
+                        self.vote(pid, None)
                     ok = True
                 else:
                     t = self.find_name(v, cands)
@@ -2980,6 +3067,11 @@ class Game:
                     open_q=openq, my_q=mine_q, evid=evid[:5], talk_log=tlog, my_past=my_past, ends=ends,
                     big=self.want_big(pid, intent), dead=not p.alive, mood=mood,
                     lens=LENS.get(p.persona, ("", {}))[0],
+                    news=[m["x"] for m in self.chat if m["k"] == "sys" and m["sc"] == "all" and m["s"] > self.day_seq - 40
+                          and m["x"][:1] in ("💀", "⚖", "📰", "💉", "🪖", "🌅", "🙏", "🏛", "🔥", "📊")][-5:],
+                    cands=[self.name(c) for c in self.open_cands(pid)],
+                    critical=(f"지금은 결정적 순간: {len(self.alive_list())}명 남음. 오늘 틀리면 질 수 있음. "
+                              "얼버무리지 말고 누가 마피아인지 근거로 결론 내고, 질문엔 반드시 대답") if self.critical() and self.phase in ("day", "vote", "defense", "judge") else "",
                     roles=sorted({q.role for q in self.players.values()}),
                     memo=[f"{d_}일 {ph_}: {m_}" for d_, ph_, m_ in (b.memos[-6:] if b else [])],
                     fmt={"vote_decide": "vote", "judge_decide": "judge", "night_decide": "night"}.get(intent, "chat"),
@@ -3074,6 +3166,7 @@ class Game:
         v = dict(phase=self.phase, day=self.day, remain=max(0, int(self.deadline - now + .99)),
                  total=max(int(self._dur(self.phase)), int(self.deadline - self.start)) if self.phase != "end" else 0,
                  players=rows, chat=vis[-80:], winner=self.winner, plan=plan_text(len(self.order), self.off), diff=self.diff,
+                 vlog=self.vote_board(),
                  accused=self.name(self.accused) if self.accused else "",
                  turn=self.name(self.intro_cur) if self.phase == "selfintro" and self.intro_cur else "",
                  bomb=self.bomb_view(now), roul=self.roul_view(now), ev=self.ev[-8:])
@@ -3558,9 +3651,9 @@ class Brain:
             if not self.mafia_side:
                 self.sus[sp] = self.sus.get(sp, 0) + .35
         v = (d.get("vote") or "").strip()
-        if v in ("기권", "없음"):
-            self.llm_vote = (day, "abstain")
-        elif v and v != "미정":
+        if v in ("기권", "없음", "미정"):
+            pass                                              # 토론 중 '기권'은 아직 못 정했다는 뜻 → 투표 땐 다시 판단
+        elif v:
             t = g.find_name(v, others)
             if t:
                 self.llm_vote = (day, t)
@@ -3759,6 +3852,24 @@ class Brain:
         else:
             head = ", ".join(parts[:-1]) + ". "
         return fix_josa(head + parts[-1], [g.name(o.id) for o in g.players.values()])
+
+    def has_lead(self):
+        """의심 가는 사람이 분명히 있나 (기권하지 않을 만큼)."""
+        t = self.top()
+        if t is None or not self.g.fair(t):
+            return False
+        return self.mafia_side or self.conf(t) >= .8 or bool(self.evidence(t, 1))
+
+    def endgame(self):
+        """결정적 순간 한마디: 누가 마피아인지 + 근거 + 투표 선언."""
+        g = self.g
+        pm = [o.id for o in g.alive_list() if g.public_mafia(o.id) and o.id != self.id]
+        t = pm[0] if pm else self.top()
+        if t is None or not g.fair(t) or (self.mafia_side and t in self.team()):
+            return
+        r = self.case_text(t, 2) or ("의심이 제일 많이 모였잖아" if g.speech(self.id) == "ban" else "의심이 제일 많이 모였잖아요")
+        self.llm_vote = (g.day, t)
+        g.ai_line(self.id, "endgame", x=t, r_=r)
 
     def summarize(self):
         g = self.g
@@ -4175,8 +4286,9 @@ class Brain:
         t = self.top()
         sc = self.score(t) if t else -999
         if t is not None and not self.mafia_side and self.conf(t) < 1.3:
-            # 확신 없음 → 반은 기권, 반은 남 말 말고 내 의심(sus)대로
-            if self.rng.random() < .5:
+            # 확신 없음 → 가끔 기권 (결정적 순간·근거가 있으면 안 함), 아니면 내 의심(sus)대로
+            ab = 0 if (g.critical() or self.evidence(t, 1)) else {"하": .3, "중": .15, "상": .05}[g.diff]
+            if self.rng.random() < ab:
                 g.vote(self.id, None)
                 if self.rng.random() < .25:
                     g.ai_line(self.id, "quiet")
@@ -4276,9 +4388,110 @@ class Brain:
                 if t in self.sus:
                     self.sus[t] += .2
 
+    def react_news(self, kind, pid, first=True):
+        """공지 내용을 바로 짚고 후보를 좁힘. 코드가 공개 기록으로 추리 문장을 만들고, Claude 는 말투만."""
+        g = self.g
+        r, x = self.news_text(kind, pid, first)
+        if not r:
+            return
+        if self.mafia_side and x is not None and x in self.team():
+            x = None
+        what = {"killed": "밤사이 사망", "executed": "처형", "scoop": "기자 특종", "soldier": "군인 버팀", "saved": "의사 치료"}[kind]
+        p = g.players[pid]
+        q = f"{what}: {p.name}" + (f" = {p.role}" if p.revealed else "")
+        g.ai_line(self.id, "news", x=x, d=pid, r_=r, q=q)
+
+    def news_text(self, kind, pid, first=True):
+        g = self.g
+        ban = g.speech(self.id) == "ban"
+        nm = lambda i: g.name(i) + ("" if ban else "님")
+        yo = (lambda s: s) if ban else (lambda s: s + "요")
+        p = g.players[pid]
+        role = p.role if p.revealed else ""
+        rr = (role + ("이었" if has_batchim(role) else "였")) if role else ""
+        cands = [c for c in g.open_cands(self.id) if not (self.mafia_side and c in self.team())]
+        narrow = (("이제 후보는 " + "·".join(nm(c) for c in cands[:5]) + (" 정도" if ban else " 정도예요"))
+                  if 1 < len(cands) <= 5 else (f"확정 안 된 사람 {len(cands)}명 남았" + ("어" if ban else "어요")) if cands else "")
+        parts, x = [], None
+        if kind == "killed" and role in MAFIA_TEAM:
+            parts.append(f"{nm(pid)} {rr}" + ("네? 마피아가 자기 편을 죽였네" if ban else "네요? 마피아가 자기 편을 죽였네요"))
+        elif kind == "killed":
+            parts.append(f"{nm(pid)} {rr}" + ("네" if ban else "네요") if role else f"{nm(pid)} 당했네" + ("" if ban else "요"))
+            claim = [c for c in g.claims if c[1] == pid]
+            acc = [xx for d, k, a, xx, _ in g.talk_log if k == "acc" and a == pid and xx and g.fair(xx) and xx != self.id]
+            votes = [xx for d, v, xx in g.vote_log if v == pid and xx and g.fair(xx) and xx != self.id]
+            if role == "경찰" and claim:
+                c = claim[-1]
+                if c[3] == "mafia" and g.fair(c[2]):
+                    x = c[2]
+                    parts.append(f"진짜 경찰이었으니까 {nm(x)} 마피아라고 한 거 맞는 거" + ("야" if ban else "예요"))
+            if x is None and acc:
+                x = acc[-1]
+                parts.append(f"어제 {nm(pid)}" + ("가 " if ban else "이 ") + f"{nm(x)} 의심하던 중이었" + ("잖아" if ban else "잖아요"))
+            elif x is None and votes:
+                x = votes[-1]
+                parts.append(f"{nm(pid)}" + ("가 " if ban else "이 ") + f"{nm(x)} 찍었었" + ("지" if ban else "죠") + ". 입막음일 수도")
+        elif kind == "executed":
+            if role in MAFIA_TEAM:
+                parts.append(f"{nm(pid)} {role} 맞았" + ("네" if ban else "네요") + ". 하나 잡았" + ("다" if ban else "어요"))
+                sv = [i for d, i, t, y in g.judge_log if t == pid and not y and g.fair(i) and i != self.id]
+                if sv:
+                    x = sv[0]
+                    parts.append(f"근데 처형 반대했던 {nm(x)} 좀 걸" + ("려" if ban else "려요"))
+            elif role:
+                parts.append(f"{nm(pid)} {rr}" + ("네…" if ban else "네요…") + (" 시민 하나 날렸" + ("다" if ban else "어요")))
+                acc = [a for d, k, a, xx, _ in g.talk_log if k == "acc" and xx == pid and g.fair(a) and a != self.id]
+                vs = [v for d, v, xx in g.vote_log if xx == pid and d == g.day and g.fair(v) and v != self.id]
+                pick = (acc[:1] or vs[:1])
+                if pick:
+                    x = pick[0]
+                    parts.append(f"제일 먼저 몬 {nm(x)} 다시 봐야" + (" 돼" if ban else " 해요"))
+        elif kind == "scoop":
+            parts.append(f"{nm(pid)} {role} 확정이니까 빼" + ("자" if ban else "요"))
+        elif kind == "soldier":
+            parts.append(f"{nm(pid)} 군인 확정" + ("" if ban else "이네요") + (". 마피아가 노렸다는 건 위협적이었단 거" + ("지" if ban else "죠")))
+            acc = [xx for d, k, a, xx, _ in g.talk_log if k == "acc" and a == pid and xx and g.fair(xx) and xx != self.id]
+            if acc:
+                x = acc[-1]
+                parts.append(f"{nm(pid)}" + ("가 " if ban else "이 ") + f"의심하던 {nm(x)} 쪽" + ("이 걸려" if ban else "이 걸려요"))
+        elif kind == "saved":
+            parts.append(f"마피아가 {nm(pid)} 노렸" + ("네" if ban else "네요") + ". " + nm(pid) + (" 시민 쪽이겠다" if ban else " 시민 쪽이겠어요"))
+            acc = [xx for d, k, a, xx, _ in g.talk_log if k == "acc" and a == pid and xx and g.fair(xx) and xx != self.id]
+            if acc:
+                x = acc[-1]
+                parts.append(f"{nm(pid)}" + ("가 " if ban else "이 ") + f"찍던 {nm(x)} 봐야" + (" 해" if ban else " 해요"))
+        idx = 0 if first is True else (first or 0)
+        if idx == 1:                                           # 두 번째 사람: 같은 말 반복 말고 동조 + 후보 좁히기
+            parts = ([("나도 " if ban else "저도 ") + nm(x) + (" 쪽 걸려" if ban else " 쪽이 걸려요")] if x is not None else []) + \
+                    ([narrow] if narrow else [])
+        elif idx >= 2:                                         # 세 번째: 지목된 사람에게 묻거나 정리
+            if x is not None:
+                parts = [f"{nm(x)}" + (" 할 말 있어?" if ban else " 할 말 있어요?")]
+            else:
+                parts = [self.rng.choice(["그럼 마피아가 누굴 무서워했는지 봐야" + ("지" if ban else "죠"),
+                                          "어제 투표판 다시 보자" + ("" if ban else "고요"),
+                                          narrow or ("다들 어떻게 봐?" if ban else "다들 어떻게 보세요?")])]
+        elif narrow and len(parts) < 2:
+            parts.append(narrow)
+        if not [pp for pp in parts if pp]:
+            return "", x
+        return fix_josa(". ".join(pp.rstrip(".") for pp in parts if pp), [o.name for o in g.players.values()]), x
+
     def on_public_role(self, pid):
         role = self.g.players[pid].role
         self.truth[pid] = role
+        if not self.mafia_side:                              # 경찰 주장 진위: 진짜 경찰로 공개되면 그 말은 사실
+            for c in self.g.claims:
+                if c[1] != pid:
+                    continue
+                if role == "경찰":
+                    if c[3] == "mafia" and c[2] in self.sus:
+                        self.sus[c[2]] += 6
+                    elif c[3] == "clear" and c[2] in self.sus:
+                        self.sus[c[2]] -= 3
+                elif role not in MAFIA_TEAM:
+                    if c[2] in self.sus:                      # 경찰이 아닌데 경찰이라 했음 → 그 말은 무효
+                        self.sus[c[2]] += -2 if c[3] == "mafia" else 2
         if not self.mafia_side and role in MAFIA_TEAM:
             for c in self.g.claims:                 # 이 사람을 감싼 경찰 주장은 가짜
                 if c[2] == pid and c[3] == "clear":
@@ -4430,7 +4643,13 @@ def make_claude_stylist(api_key, model="claude-haiku-5-5", model_big=None):
             lines.append("나한테 온 답 안 한 질문: " + " / ".join(req["my_q"]))
         elif req.get("open_q"):
             lines.append("답 안 나온 질문: " + " / ".join(req["open_q"]))
+        if req.get("news"):
+            lines.append("📢 최근 사회자 공지 (모두가 본 사실 — 가장 먼저 반영해서 추리할 것):\n" + "\n".join(req["news"]))
+        if req.get("cands"):
+            lines.append("직업이 확정 안 된 살아 있는 사람(마피아 후보): " + ", ".join(req["cands"]))
         lines.append("최근 채팅:\n" + ("\n".join(req["recent"]) or "(아직 없음)"))
+        if req.get("critical"):
+            lines.append("⚠ " + req["critical"])
         if req.get("thread"):
             lines.append("지금 이어지는 대화:\n" + "\n".join(req["thread"]))
         if req.get("ends"):
@@ -4457,7 +4676,9 @@ def make_claude_stylist(api_key, model="claude-haiku-5-5", model_big=None):
                          "- 길이는 상황대로: 리액션은 한두 마디, 반박·추리는 2~3문장까지. 한 마디는 40자 안쪽, 길면 사람처럼 ' / '로 끊어 보내기(최대 3마디).\n"
                          "- memo 는 15자 안쪽으로 짧게. JSON 한 줄만 출력.\n"
                          "- 정말 할 말이 없으면 say 에 PASS.\n"
-                         f"(참고만 — 규칙 엔진이 떠올린 할 말: {req.get('hint', '')})\n"
+                         + (f"⚠ 이번 말은 반드시 이 내용으로 (말투만 내 식대로): {req.get('hint', '')}\n" if req.get("must") else
+                            f"(참고만 — 규칙 엔진이 떠올린 할 말: {req.get('hint', '')})\n") +
+                         ""
                          '형식: {"say":"대사","suspect":"지금 제일 의심하는 사람 이름 또는 없음",'
                          '"vote":"지금 투표하면 누구(이름/기권/미정)","memo":"왜 그렇게 생각하는지 속마음 한 줄"}')
         else:

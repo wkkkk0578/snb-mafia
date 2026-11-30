@@ -199,8 +199,10 @@ def name_tag(nick, sub="", mine=False, dead=False, ai=False, mafia=False, tier=N
     w, h = tw + 20 + sum(c + 4 for c in cws), 22
     paper = GRAY_PAPER if dead else (PINK if mine else PAPER)
 
+    edge = (120, 120, 128, 255) if dead else (tuple(int(v * .7) for v in TIER_RGB[tier]) + (255,) if gl and tier != "white" else INK)
+
     def dr(g, k):
-        g.rounded_rectangle((0, 0, w * k - 1, h * k - 1), h * k / 2, fill=(120, 120, 128, 255) if dead else INK)
+        g.rounded_rectangle((0, 0, w * k - 1, h * k - 1), h * k / 2, fill=edge)
         b = 2 * k
         g.rounded_rectangle((b, b, w * k - 1 - b, h * k - 1 - b), h * k / 2 - b, fill=paper)
     im = smooth(w, h, dr)
@@ -348,20 +350,56 @@ TIER_RGB = {"white": (210, 212, 222), "red": (232, 84, 76), "yellow": (246, 196,
 
 
 def glove_img(tier, size=15):
-    """🧤 벙어리장갑 아이콘 (이모지 대신 직접 그림 — 글꼴에 따라 네모로 깨지지 않게)."""
+    """🧤 귀여운 벙어리장갑 (티어 색 + 티어별 무늬, 직접 그림 — 이모지 글꼴 문제 없음)."""
     c = TIER_RGB.get(tier, (210, 212, 222))
+    dark = tuple(max(0, int(v * .62)) for v in c) + (255,)
+    light = tuple(min(255, int(v + (255 - v) * .55)) for v in c) + (255,)
     w = h = size
 
     def dr(g, k):
         W, H = w * k, h * k
-        lw = max(1, int(1.2 * k))
-        g.ellipse((W * .28, H * .02, W * .92, H * .72), fill=c + (255,), outline=INK, width=lw)     # 손바닥
-        g.ellipse((W * .04, H * .30, W * .44, H * .66), fill=c + (255,), outline=INK, width=lw)     # 엄지
-        g.rounded_rectangle((W * .30, H * .64, W * .90, H * .96), 2 * k, fill=(255, 255, 255, 255), outline=INK, width=lw)
-        if tier == "star":
-            cx, cy, r = W * .6, H * .36, W * .17
-            g.polygon([(cx, cy - r), (cx + r * .3, cy - r * .3), (cx + r, cy), (cx + r * .3, cy + r * .3), (cx, cy + r),
-                       (cx - r * .3, cy + r * .3), (cx - r, cy), (cx - r * .3, cy - r * .3)], fill=(255, 255, 255, 255))
+        lw = max(1, int(W * .07))
+        # 몸통 (위가 둥근 주머니) + 엄지
+        g.rounded_rectangle((W * .30, H * .06, W * .90, H * .80), int(W * .28), fill=c + (255,), outline=dark, width=lw)
+        g.ellipse((W * .08, H * .30, W * .46, H * .62), fill=c + (255,), outline=dark, width=lw)
+        g.rounded_rectangle((W * .30, H * .30, W * .52, H * .66), int(W * .08), fill=c + (255,))      # 엄지 이음새 가리기
+        g.ellipse((W * .42, H * .14, W * .62, H * .30), fill=light)                                   # 반짝 하이라이트
+        # 소매 (흰 털 + 줄무늬)
+        g.rounded_rectangle((W * .24, H * .70, W * .96, H * .97), int(W * .12), fill=(255, 255, 255, 255), outline=dark, width=lw)
+        for fx in (.40, .56, .72, .86):
+            g.line((W * fx, H * .74, W * fx, H * .93), fill=light, width=max(1, int(W * .05)))
+        # 티어 무늬
+        cx, cy = W * .64, H * .46
+        if tier == "yellow":
+            for ox, oy in ((-.1, -.06), (.1, .04), (-.04, .14)):
+                g.ellipse((cx + W * ox - W * .04, cy + H * oy - H * .04, cx + W * ox + W * .04, cy + H * oy + H * .04), fill=light)
+        elif tier == "green":
+            g.line((W * .36, H * .52, W * .86, H * .40), fill=light, width=max(1, int(W * .08)))
+        elif tier == "blue":
+            r = W * .12
+            for a in range(3):
+                import math as _m
+                ang = a * _m.pi / 3
+                g.line((cx - r * _m.cos(ang), cy - r * _m.sin(ang), cx + r * _m.cos(ang), cy + r * _m.sin(ang)),
+                       fill=(255, 255, 255, 255), width=max(1, int(W * .05)))
+        elif tier == "purple":
+            r = W * .09
+            g.ellipse((cx - r * 1.9, cy - r * 1.2, cx, cy + r * .5), fill=(255, 255, 255, 255))
+            g.ellipse((cx, cy - r * 1.2, cx + r * 1.9, cy + r * .5), fill=(255, 255, 255, 255))
+            g.polygon([(cx - r * 1.85, cy - r * .1), (cx + r * 1.85, cy - r * .1), (cx, cy + r * 2.1)], fill=(255, 255, 255, 255))
+        elif tier == "star":
+            r = W * .17
+            pts = []
+            import math as _m
+            for i in range(10):
+                rr = r if i % 2 == 0 else r * .45
+                a = -_m.pi / 2 + i * _m.pi / 5
+                pts.append((cx + rr * _m.cos(a), cy + rr * _m.sin(a)))
+            g.polygon(pts, fill=(255, 255, 255, 255))
+            for sx, sy, sr in ((.1, .12, .06), (.95, .08, .05)):                                    # 반짝이
+                X, Y, R_ = W * sx, H * sy, W * sr
+                g.polygon([(X, Y - R_), (X + R_ * .3, Y - R_ * .3), (X + R_, Y), (X + R_ * .3, Y + R_ * .3),
+                           (X, Y + R_), (X - R_ * .3, Y + R_ * .3), (X - R_, Y), (X - R_ * .3, Y - R_ * .3)], fill=(255, 214, 64, 255))
     return smooth(w, h, dr)
 
 
