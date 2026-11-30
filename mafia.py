@@ -19,11 +19,12 @@ sys.path.insert(0, HERE)
 import mafia_core as core  # noqa: E402
 import desk as deskmod  # noqa: E402
 
-VERSION = "2.4"
+VERSION = "2.5"
 # 설정(닉네임·고유 ID·창 위치)은 PC마다 따로 — 게임 폴더를 압축해 나눠줘도 ID가 겹치지 않게
 APPDIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SnBMafia")
 SETTINGS = os.path.join(APPDIR, "settings.json")
 ROLE_HIST = os.path.join(APPDIR, "role_history.json")    # 사람별 최근 직업 (방장 PC) — 시민만 계속 나오지 않게
+STATS = os.path.join(APPDIR, "my_stats.json")             # 내 전적 (내 PC 에 저장 → 누가 방장이든 이어짐)
 LOGDIR = os.path.join(APPDIR, "logs")                     # 판별 채팅 기록 · 이상한 말 표시
 OLD_SETTINGS = os.path.join(HERE, "settings.json")
 
@@ -171,6 +172,7 @@ class Host:
         self.bomb = True                                   # 💣 폭탄 이벤트
         self.test = {}                                     # config.json 테스트 플래그
         self.big_mode = "half"                             # config.json claude_big_mode: key / half / all
+        self.diff = "중"                                   # 방 난이도 하 / 중 / 상
         self.free_talk = True                              # config.json claude_free_talk: Claude 가 직접 말 만들기
         self.hist = read_json(ROLE_HIST, {})               # id → 최근 직업들
         self.logged = False
@@ -215,6 +217,9 @@ class Host:
                     self.order.append(mid)
                 self.last_lobby = 0
             self.members[mid]["seen"] = time.time()
+            if m.get("tier") in core.TIER and self.members[mid].get("tier") != m.get("tier"):
+                self.members[mid]["tier"] = m.get("tier")
+                self.last_lobby = 0
             if "rdy" in m and not self.game:
                 on = bool(m.get("rdy"))
                 if self.members[mid].get("rdy") != on:
@@ -262,15 +267,16 @@ class Host:
             return False
         hs = self.humans()
         total = max(self.total, len(hs), core.MIN_PLAYERS)
-        mem = [dict(id=h, name=self.nick_of(h), ai=False, ch=self.members[h].get("ch")) for h in hs]
+        mem = [dict(id=h, name=self.nick_of(h), ai=False, ch=self.members[h].get("ch"), tier=self.members[h].get("tier"))
+               for h in hs]
         mem += core.ai_members(total - len(hs), {m["name"] for m in mem}, chars=self.chars,
-                               used_chars={m["ch"] for m in mem})
+                               used_chars={m["ch"] for m in mem}, diff=self.diff)
         random.shuffle(mem)
         self.gid = uuid.uuid4().hex[:8]
         self.game = core.Game(mem, now=time.time(), stylist=self.stylist, off=tuple(self.off),
                               banmal=self.banmal, history={h: self.hist.get(h, []) for h in hs},
-                              bomb=self.bomb, test=self.test)
-        self.game.big_mode = self.big_mode
+                              bomb=self.bomb, test=self.test, diff=self.diff)
+        self.game.big_mode = {"하": "key", "상": "all"}.get(self.diff, self.big_mode)   # 어려움은 전부 Sonnet
         self.game.free_talk = self.free_talk
         self._bo_told = False
         self.logged = False
@@ -303,8 +309,9 @@ class Host:
 
     def lobby_msg(self):
         return dict(t="lobby", host=self.me, gid=self.gid, started=bool(self.game), total=self.total, build=BUILD,
-                    members=[dict(id=h, nick=self.nick_of(h), ch=self.members[h].get("ch"),
+                    members=[dict(id=h, nick=self.nick_of(h), ch=self.members[h].get("ch"), tier=self.members[h].get("tier"),
                                  rdy=h == self.me or bool(self.members[h].get("rdy"))) for h in self.humans()],
+                    diff=self.diff,
                     plan=core.plan_text(max(self.total, len(self.humans()), core.MIN_PLAYERS), self.off),
                     off=sorted(self.off), banmal=self.banmal, bomb=self.bomb,
                     llm=bool(self.stylist))
@@ -564,6 +571,8 @@ class App:
             self.host.off = set(self.st.get("roles_off", [])) & set(core.OPTIONAL)
             self.host.banmal = self.st.get("banmal", True)
             self.host.bomb = self.st.get("bomb", True)
+            self.host.diff = self.st.get("diff", "중") if self.st.get("diff") in core.DIFFS else "중"
+            self.host.members[self.me]["tier"] = self.my_tier()
             self.host.test = {k[5:]: v for k, v in self.cfg.items() if k.startswith("test_") and v}
             bm = str(self.cfg.get("claude_big_mode", "half")).lower()
             self.host.big_mode = bm if bm in ("key", "half", "all") else "half"
@@ -885,10 +894,79 @@ class App:
             self.add_line("say", text, self.nick, True)
             self.desk.say(self.me, text[:200])
 
+    # ------------------------------------------------ 🧤 내 전적 · 티어
+    def my_stats(self):
+        if not hasattr(self, "_stats"):
+            self._stats = read_json(STATS, {}) or {}
+            for k, v in dict(games=0, wins=0, streak=0, best=0, by_diff={}, recent=[], gids=[]).items():
+                self._stats.setdefault(k, v)
+        return self._stats
+
+    def my_tier(self):
+        s = self.my_stats()
+        return core.tier_of(s["games"], s["wins"])
+
+    def stats_text(self):
+        s = self.my_stats()
+        g, w = s["games"], s["wins"]
+        t = core.TIER[core.tier_of(g, w)]
+        wr = f"{w * 100 / g:.0f}%" if g else "-"
+        bd = " · ".join(f"{d} {v[1]}/{v[0]}" for d, v in s["by_diff"].items() if v[0])
+        rec = "".join("○" if r else "●" for r in s["recent"][-10:])
+        return (f"🧤 {t['name']} — {g}판 {w}승 승률 {wr}" + (f" · 연승 {s['streak']} (최고 {s['best']})" if g else "")
+                + (f"\n   난이도별 승/판: {bd}" if bd else "") + (f"\n   최근: {rec}  (○승 ●패)" if rec else "")
+                + f"\n   {core.next_tier_hint(g, w)}")
+
+    def show_stats(self):
+        self.add_line("priv", self.stats_text())
+        tb = "  ".join(f"{n}" + (f" {int(r * 100)}%↑" if r else " 배치") + (f"·{gm}판" if gm > 5 else "")
+                       for k, n, c, r, gm in core.TIERS)
+        self.add_line("priv", "   티어: " + tb)
+
+    def record_result(self, gid, v):
+        """게임이 끝나면 내 승패를 내 PC 에 기록."""
+        s = self.my_stats()
+        me = v.get("me") or {}
+        role = me.get("role")
+        if not gid or gid in s["gids"] or not v.get("winner") or not role:
+            return
+        team = "마피아" if role in core.MAFIA_TEAM else "시민"
+        win = v["winner"] == team
+        before = core.tier_of(s["games"], s["wins"])
+        s["games"] += 1
+        s["wins"] += win
+        s["streak"] = s["streak"] + 1 if win else 0
+        s["best"] = max(s["best"], s["streak"])
+        d = v.get("diff", "중")
+        bd = s["by_diff"].setdefault(d, [0, 0])
+        bd[0] += 1
+        bd[1] += win
+        s["recent"] = (s["recent"] + [bool(win)])[-30:]
+        s["gids"] = (s["gids"] + [gid])[-50:]
+        write_json(STATS, s)
+        after = core.tier_of(s["games"], s["wins"])
+        self.add_line("priv", ("🏆 승리! " if win else "😢 패배… ") + self.stats_text().split("\n")[0])
+        if after != before:
+            up = [t[0] for t in core.TIERS].index(after) > [t[0] for t in core.TIERS].index(before)
+            self.add_line("priv", ("🎉 티어 상승! " if up else "티어 변경: ") + f"{core.TIER[before]['name']} → {core.TIER[after]['name']}")
+        if self.host:
+            self.host.members[self.me]["tier"] = after
+        self.last_hi = 0
+
+    def toggle_diff(self):
+        h = self.host
+        if not h or h.game:
+            return
+        h.diff = core.DIFFS[(core.DIFFS.index(h.diff) + 1) % len(core.DIFFS)]
+        self.st["diff"] = h.diff
+        write_json(SETTINGS, self.st)
+        h.last_lobby = 0
+        self._act_key = None
+
     def toggle_ready(self):
         self.my_ready = not self.my_ready
         self.last_hi = time.time()
-        self.net.send(dict(t="hi", id=self.me, nick=self.nick, ver=VERSION, build=BUILD, rdy=self.my_ready))
+        self.net.send(dict(t="hi", id=self.me, nick=self.nick, ver=VERSION, build=BUILD, rdy=self.my_ready, tier=self.my_tier()))
         self._act_key = None
 
     def do_act(self, kind, target=None, text=None):
@@ -936,7 +1014,7 @@ class App:
         else:
             if now - self.last_hi > 2:
                 self.last_hi = now
-                self.net.send(dict(t="hi", id=self.me, nick=self.nick, ver=VERSION, build=BUILD, rdy=self.my_ready))
+                self.net.send(dict(t="hi", id=self.me, nick=self.nick, ver=VERSION, build=BUILD, rdy=self.my_ready, tier=self.my_tier()))
             if self.lobby and now - self.last_from_host > 10:
                 self.status = ("방장 연결이 끊긴 것 같아요…", RED)
             elif not self.lobby and now - self.last_from_host > 8 and self.net.ready:
@@ -1003,6 +1081,8 @@ class App:
             self._ev_seen = max([e["id"] for e in v.get("ev", [])] + [0])   # 새 판: 지난 연출은 건너뜀
         first = self.last_seq == 0
         self.view, self.view_at = v, now
+        if v.get("phase") == "end" and v.get("winner"):
+            self.record_result(gid, v)
         for c in v.get("chat", []):
             if c["s"] > self.last_seq:
                 self.last_seq = c["s"]
@@ -1178,6 +1258,18 @@ class App:
         except Exception:
             return False
 
+    def draw_glove(self, cv, x, y, r, tier):
+        """🧤 작은 벙어리장갑 (티어 색). 별 장갑은 별 무늬."""
+        t = core.TIER[tier]
+        col = "#%02x%02x%02x" % t["color"]
+        cv.create_oval(x - r * 1.1, y - r * 1.1, x + r * 1.1, y + r * 1.1, fill="white", outline="#1b1d24", width=1)
+        cv.create_oval(x - r * .55, y - r * .7, x + r * .5, y + r * .45, fill=col, outline="#1b1d24", width=1)   # 손바닥
+        cv.create_oval(x - r * .85, y - r * .25, x - r * .3, y + r * .2, fill=col, outline="#1b1d24", width=1)  # 엄지
+        cv.create_rectangle(x - r * .5, y + r * .35, x + r * .45, y + r * .7, fill="white" if tier != "white" else "#cfd3dc",
+                            outline="#1b1d24", width=1)                                                       # 소매
+        if tier == "star":
+            cv.create_text(x, y - r * .15, text="★", font=self.f(max(6, int(r * .9)), True), fill="white")
+
     def draw_players(self):
         cv = self.cv
         cv.delete("all")
@@ -1188,7 +1280,7 @@ class App:
         elif lb:
             mem = lb.get("members", [])
             total = max(lb.get("total", 0), len(mem), core.MIN_PLAYERS)
-            rows = [dict(id=m["id"], n=m["nick"], ai=False, a=True, c=core.COLORS[i % 12], r=None,
+            rows = [dict(id=m["id"], n=m["nick"], ai=False, a=True, c=core.COLORS[i % 12], r=None, tier=m.get("tier"),
                          tag=None if m["id"] == lb.get("host") else ("✅ 준비" if m.get("rdy") else "⏳ 준비 전"),
                          rdy=bool(m.get("rdy")), host=m["id"] == lb.get("host")) for i, m in enumerate(mem)]
             rows += [dict(id=None, n="AI", ai=True, a=True, c=SOFT, r=None, tag=None, ghost=True)
@@ -1230,6 +1322,8 @@ class App:
                            width=2)
             cv.create_text(cx, cy, text=(p["n"][:1] or "?"), font=self.f(9 if small else 15, True),
                            fill="#1b1d24" if alive else "#777")
+            if p.get("tier") in core.TIER:
+                self.draw_glove(cv, cx - R * .8, cy - R * .78, R * (.5 if small else .42), p["tier"])
             if not alive:
                 cv.create_text(cx, cy, text="✕", font=self.f(15 if small else 26, True), fill=RED)
             name = p["n"] + ("" if small or pid != self.me else " (나)")
@@ -1291,16 +1385,16 @@ class App:
                     tag = "폭탄"
                 elif p.get("pen") and not tag:
                     tag = p["pen"]
-                rows.append(dict(id=p["id"], n=p["n"], ch=p.get("ch"), ai=p["ai"], alive=p["a"],
+                rows.append(dict(id=p["id"], n=p["n"], ch=p.get("ch"), ai=p["ai"], alive=p["a"], tier=p.get("tier"),
                                  sub=tag or "", mafia=(role in core.MAFIA_TEAM) or tag == "마피아"))
                 if self.host and p["ai"]:
                     sims.add(p["id"])
         elif lb:
-            rows = [dict(id=m["id"], n=m["nick"], ch=m.get("ch"), ai=False, alive=True,
+            rows = [dict(id=m["id"], n=m["nick"], ch=m.get("ch"), ai=False, alive=True, tier=m.get("tier"),
                          sub="방장" if m["id"] == lb.get("host") else "") for m in lb.get("members", [])]
         elif self.mode == "solo" or self.host:
             rows = [dict(id=self.me, n=self.nick, ch=self.host.members[self.me].get("ch") if self.host else None,
-                         ai=False, alive=True)]
+                         ai=False, alive=True, tier=self.my_tier())]
         show = self.st.get("chars", "all")
         if show == "off":
             rows = []
@@ -1525,8 +1619,8 @@ class App:
             if self.host:
                 total = self.host.total
                 hs = len(self.host.humans())
-                hint = (f"사람 {hs}명 + AI {max(0, max(total, core.MIN_PLAYERS) - hs)}명  ·  "
-                        f"AI 반말 {'허용' if self.host.banmal else '안 함'} · 💣 폭탄 이벤트 {'켜짐' if self.host.bomb else '꺼짐'}")
+                hint = (f"사람 {hs}명 + AI {max(0, max(total, core.MIN_PLAYERS) - hs)}명  ·  난이도 {self.host.diff}: "
+                        f"{core.DIFF_DESC[self.host.diff]}  ·  반말 {'허용' if self.host.banmal else '안 함'} · 💣 {'켜짐' if self.host.bomb else '꺼짐'}")
                 wait = self.host.waiting()
                 if wait:
                     names = ", ".join(self.host.nick_of(w) for w in wait[:3]) + (" 외" if len(wait) > 3 else "")
@@ -1534,15 +1628,20 @@ class App:
                 start = (f"준비 {hs - 1 - len(wait)}/{hs - 1}", None, None) if wait else ("시작 ▶", self.host_start, ACCENT)
                 btns = [("−", lambda: self.set_total(-1), SOFT), (f"총 {max(total, hs)}명", None, None),
                         ("+", lambda: self.set_total(1), SOFT), ("📋 직업", self.open_board, SOFT),
-                        ("반말 " + ("ON" if self.host.banmal else "OFF"), self.toggle_banmal, SOFT),
-                        ("💣 " + ("ON" if self.host.bomb else "OFF"), self.toggle_bomb, SOFT), start]
+                        start, ("난이도 " + self.host.diff, self.toggle_diff, SOFT, 1),
+                        ("반말 " + ("ON" if self.host.banmal else "OFF"), self.toggle_banmal, SOFT, 1),
+                        ("💣 " + ("ON" if self.host.bomb else "OFF"), self.toggle_bomb, SOFT, 1),
+                        ("🧤 내 전적", self.show_stats, SOFT, 1)]
             else:
+                dd = (self.lobby or {}).get("diff", "중")
                 if self.my_ready:
-                    hint = "✅ 준비 완료! 방장이 시작하길 기다려요"
-                    btns = [("📋 직업판 보기", self.open_board, SOFT), ("준비 취소", self.toggle_ready, SOFT)]
+                    hint = f"✅ 준비 완료! 방장이 시작하길 기다려요  ·  난이도 {dd}"
+                    btns = [("📋 직업판 보기", self.open_board, SOFT), ("🧤 내 전적", self.show_stats, SOFT),
+                            ("준비 취소", self.toggle_ready, SOFT)]
                 else:
-                    hint = "준비 버튼을 눌러 주세요 👋  ·  모두 준비해야 방장이 시작할 수 있어요"
-                    btns = [("📋 직업판 보기", self.open_board, SOFT), ("✅ 준비", self.toggle_ready, ACCENT)]
+                    hint = f"준비 버튼을 눌러 주세요 👋  ·  난이도 {dd}: {core.DIFF_DESC.get(dd, '')}"
+                    btns = [("📋 직업판 보기", self.open_board, SOFT), ("🧤 내 전적", self.show_stats, SOFT),
+                            ("✅ 준비", self.toggle_ready, ACCENT)]
         elif ph == "night":
             if me.get("act"):
                 if me.get("picked") and not (me["role"] in ("마피아", "의사")):
@@ -1620,12 +1719,21 @@ class App:
         self._act_key = key
         for w in self.act_fr.winfo_children():
             w.destroy()
-        for text, cmd, col in btns:
+        rows = {}
+        for b in btns:                                       # 4번째 값이 1이면 둘째 줄 (대기실 설정 버튼)
+            r = b[3] if len(b) > 3 else 0
+            if r not in rows:
+                rows[r] = tk.Frame(self.act_fr, bg=BG)
+                rows[r].pack(side="top", fill="x", pady=(0, self.px(3)))
+        order = sorted(btns, key=lambda b: 0 if "시작" in b[0] else 1)   # 시작 버튼은 먼저 오른쪽에 자리 잡기
+        for b in order:
+            text, cmd, col = b[:3]
+            fr = rows[b[3] if len(b) > 3 else 0]
             if cmd is None:
-                tk.Label(self.act_fr, text=text, bg=BG, fg=TXT, font=self.f(12, True)).pack(side="left", padx=self.px(8))
+                tk.Label(fr, text=text, bg=BG, fg=TXT, font=self.f(12, True)).pack(side="left", padx=self.px(8))
             else:
                 side = "right" if "시작" in text else "left"
-                self.btn(self.act_fr, text, cmd, col, small=True).pack(side=side, padx=self.px(3))
+                self.btn(fr, text, cmd, col, small=True).pack(side=side, padx=self.px(3))
 
     # ------------------------------------------------ 직업판
     def board_state(self):

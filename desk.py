@@ -167,7 +167,10 @@ def bubble_img(text, kind="say"):
                 cur, cw = ("", 0.0) if u == " " else (u, uw)
             else:
                 cur, cw = cur + u, cw + uw
-    lines = (lines + [cur])[:4]
+    lines = lines + [cur]
+    if len(lines) > 5:                                        # 너무 길면 … 로 (보통은 미리 두 마디로 나뉨)
+        lines = lines[:5]
+        lines[-1] = lines[-1][:-1] + "…"
     lw = [sum(text_w(t, e, f, es) for t, e in runs(l)) for l in lines]
     tw = max(lw + [0]) / SC["v"]
     lh = 18
@@ -186,10 +189,11 @@ def bubble_img(text, kind="say"):
     return soft_shadow(im, blur=4, dy=2, alpha=60)
 
 
-def name_tag(nick, sub="", mine=False, dead=False, ai=False, mafia=False):
-    """이름표: 둥근 알약 + 닉네임 (+ AI 칩, + 작은 부가 글자: 아는 직업 등)."""
+def name_tag(nick, sub="", mine=False, dead=False, ai=False, mafia=False, tier=None):
+    """이름표: 둥근 알약 + (티어 장갑) + 닉네임 (+ AI 칩, + 작은 부가 글자: 아는 직업 등)."""
     f, fs = font(11.5 * SC["v"]), font(9 * SC["v"])
-    tw = f.getlength(nick) / SC["v"]
+    gl = 17 if tier in TIER_RGB else 0
+    tw = f.getlength(nick) / SC["v"] + gl
     chips = ([("AI", (205, 214, 255, 255))] if ai else []) + ([(sub, (255, 214, 214, 255) if mafia else (255, 236, 196, 255))] if sub else [])
     cws = [fs.getlength(l) / SC["v"] + 12 for l, _ in chips]
     w, h = tw + 20 + sum(c + 4 for c in cws), 22
@@ -200,7 +204,9 @@ def name_tag(nick, sub="", mine=False, dead=False, ai=False, mafia=False):
         b = 2 * k
         g.rounded_rectangle((b, b, w * k - 1 - b, h * k - 1 - b), h * k / 2 - b, fill=paper)
     im = smooth(w, h, dr)
-    ImageDraw.Draw(im).text((px(10), px(h / 2)), nick, font=f, fill=(110, 110, 118, 255) if dead else INK, anchor="lm")
+    if gl:
+        im.alpha_composite(glove_img(tier, 15), (px(7), px((h - 15) / 2)))
+    ImageDraw.Draw(im).text((px(10 + gl), px(h / 2)), nick, font=f, fill=(110, 110, 118, 255) if dead else INK, anchor="lm")
     x = 10 + tw + 5
     for (label, col), cw in zip(chips, cws):
         chip = smooth(cw, 15, lambda g, k, col=col, cw=cw: g.rounded_rectangle((0, 0, cw * k - 1, 15 * k - 1),
@@ -315,9 +321,48 @@ def wheel_img(slots, angle, label=""):
     return out
 
 
-def ground_shadow():
-    w, h = SIZE * 0.7, 9
-    return smooth(w, h, lambda g, k: g.ellipse((0, 0, w * k - 1, h * k - 1), fill=(40, 30, 30, 60)))
+def ground_shadow(tier=None):
+    """발밑 그림자. 티어가 있으면 그 색으로 빛나는 링 (별 장갑은 반짝이 점)."""
+    if not tier or tier not in TIER_RGB:
+        w, h = SIZE * 0.7, 9
+        return smooth(w, h, lambda g, k: g.ellipse((0, 0, w * k - 1, h * k - 1), fill=(40, 30, 30, 60)))
+    c = TIER_RGB[tier]
+    w, h = SIZE * 0.86, 14
+
+    def dr(g, k):
+        W, H = w * k, h * k
+        g.ellipse((0, 0, W - 1, H - 1), fill=c + (70,))
+        g.ellipse((3 * k, 2 * k, W - 3 * k, H - 2 * k), outline=c + (230,), width=int(2.2 * k))
+        g.ellipse((W * .2, H * .3, W * .8, H * .75), fill=(40, 30, 30, 55))
+        if tier == "star":
+            for fx in (.08, .5, .92):
+                cx, cy = W * fx, H * (.5 if fx != .5 else .1)
+                g.polygon([(cx, cy - 4 * k), (cx + 1.3 * k, cy - 1.3 * k), (cx + 4 * k, cy), (cx + 1.3 * k, cy + 1.3 * k),
+                           (cx, cy + 4 * k), (cx - 1.3 * k, cy + 1.3 * k), (cx - 4 * k, cy), (cx - 1.3 * k, cy - 1.3 * k)],
+                          fill=(255, 248, 200, 255))
+    return smooth(w, h, dr)
+
+
+TIER_RGB = {"white": (210, 212, 222), "red": (232, 84, 76), "yellow": (246, 196, 48), "green": (78, 186, 106),
+            "blue": (74, 143, 231), "purple": (155, 107, 227), "star": (255, 180, 0)}
+
+
+def glove_img(tier, size=15):
+    """🧤 벙어리장갑 아이콘 (이모지 대신 직접 그림 — 글꼴에 따라 네모로 깨지지 않게)."""
+    c = TIER_RGB.get(tier, (210, 212, 222))
+    w = h = size
+
+    def dr(g, k):
+        W, H = w * k, h * k
+        lw = max(1, int(1.2 * k))
+        g.ellipse((W * .28, H * .02, W * .92, H * .72), fill=c + (255,), outline=INK, width=lw)     # 손바닥
+        g.ellipse((W * .04, H * .30, W * .44, H * .66), fill=c + (255,), outline=INK, width=lw)     # 엄지
+        g.rounded_rectangle((W * .30, H * .64, W * .90, H * .96), 2 * k, fill=(255, 255, 255, 255), outline=INK, width=lw)
+        if tier == "star":
+            cx, cy, r = W * .6, H * .36, W * .17
+            g.polygon([(cx, cy - r), (cx + r * .3, cy - r * .3), (cx + r, cy), (cx + r * .3, cy + r * .3), (cx, cy + r),
+                       (cx - r * .3, cy + r * .3), (cx - r, cy), (cx - r * .3, cy - r * .3)], fill=(255, 255, 255, 255))
+    return smooth(w, h, dr)
 
 
 def banner_img(title, sub, color):
@@ -619,6 +664,7 @@ class Avatar:
         self.die_t = None                        # 죽은 뒤 지난 프레임 (None = 살아있음)
         self.bubble, self.bubble_kind, self.bubble_until = "", "say", 0.0
         self.sub, self.ai, self.mafia = "", False, False
+        self.tier = None
         self.hop_t = -99                         # 말할 때 톡 튀는 시작 tick
         self.rfx = None                          # 남의 캐릭터: 받은 위치 (무대 안 비율 0~1)
         self.grave_x = None
@@ -635,7 +681,7 @@ class Avatar:
         return keys or ["서있기"]
 
     def say(self, text, kind="say", sec=6.0):
-        self.bubble, self.bubble_kind = text[:80], kind
+        self.bubble, self.bubble_kind = text[:120], kind
         if self.alive:
             self.hop_t = self.tick
         self.bubble_until = time.time() + min(9.0, sec + len(text) * 0.05)
@@ -854,6 +900,7 @@ class Desk:
                     a.die_t = 999
                 self.avs[pid] = a
             a.nick, a.sub, a.ai, a.mafia = r["n"], r.get("sub", ""), r.get("ai", False), r.get("mafia", False)
+            a.tier = r.get("tier")
             a.sim, a.mine = pid in self.sims, pid == me
             alive = r.get("alive", True)
             if a.alive and not alive:
@@ -1122,20 +1169,22 @@ class Desk:
         S = SC["v"]
         cx, bottom = a.x * S, (self.ground - a.y - dy) * S
         v["body"].place(cx - bw / 2, bottom - bh + px(2))
-        if self._shadow is None:
-            self._shadow = ground_shadow()
+        if not isinstance(self._shadow, dict):
+            self._shadow = {}
+        if a.tier not in self._shadow:
+            self._shadow[a.tier] = ground_shadow(a.tier)
         if a.alive:
-            v["shadow"].image("s", lambda: self._shadow)
+            v["shadow"].image(("s", a.tier), lambda: self._shadow[a.tier])
             sw, sh = v["shadow"].size
             v["shadow"].place(cx - sw / 2, self.ground * S - sh / 2 - px(3))
         else:
             v["shadow"].image("none", lambda: Image.new("RGBA", (1, 1), (0, 0, 0, 0)))
         bub = a.bubble if now < a.bubble_until else ""
-        lkey = (a.nick, a.sub, a.mine, a.alive, a.ai, a.mafia, bub, a.bubble_kind if bub else "")
+        lkey = (a.nick, a.sub, a.mine, a.alive, a.ai, a.mafia, bub, a.bubble_kind if bub else "", a.tier)
 
         def mk():
             parts = ([bubble_img(bub, a.bubble_kind)] if bub else []) + \
-                    [name_tag(a.nick, a.sub, a.mine, not a.alive, a.ai, a.mafia)]
+                    [name_tag(a.nick, a.sub, a.mine, not a.alive, a.ai, a.mafia, a.tier)]
             w = max(i.width for i in parts)
             h = sum(i.height for i in parts) - px(6) * (len(parts) - 1)
             out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
