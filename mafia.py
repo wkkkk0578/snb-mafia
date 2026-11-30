@@ -19,7 +19,7 @@ sys.path.insert(0, HERE)
 import mafia_core as core  # noqa: E402
 import desk as deskmod  # noqa: E402
 
-VERSION = "2.2"
+VERSION = "2.4"
 # 설정(닉네임·고유 ID·창 위치)은 PC마다 따로 — 게임 폴더를 압축해 나눠줘도 ID가 겹치지 않게
 APPDIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SnBMafia")
 SETTINGS = os.path.join(APPDIR, "settings.json")
@@ -170,6 +170,8 @@ class Host:
         self.banmal = True                                 # AI 반말 허용
         self.bomb = True                                   # 💣 폭탄 이벤트
         self.test = {}                                     # config.json 테스트 플래그
+        self.big_mode = "half"                             # config.json claude_big_mode: key / half / all
+        self.free_talk = True                              # config.json claude_free_talk: Claude 가 직접 말 만들기
         self.hist = read_json(ROLE_HIST, {})               # id → 최근 직업들
         self.logged = False
 
@@ -268,6 +270,9 @@ class Host:
         self.game = core.Game(mem, now=time.time(), stylist=self.stylist, off=tuple(self.off),
                               banmal=self.banmal, history={h: self.hist.get(h, []) for h in hs},
                               bomb=self.bomb, test=self.test)
+        self.game.big_mode = self.big_mode
+        self.game.free_talk = self.free_talk
+        self._bo_told = False
         self.logged = False
         self.sent_ver = -1
         self.last_lobby = 0
@@ -290,7 +295,7 @@ class Host:
             gid=self.gid, when=stamp, winner=g.winner, build=BUILD,
             players=[dict(name=p.name, ai=p.ai, role=p.role, persona=p.persona) for p in g.players.values()],
             chat=[dict(n=m["n"], k=m["k"], sc=m["sc"], x=m["x"]) for m in g.chat],
-            ai=g.ai_log))
+            ai=g.ai_log, big_mode=g.big_mode, usage=g.usage))
 
     def back_to_lobby(self):
         self.game, self.gid = None, ""
@@ -325,7 +330,13 @@ class Host:
                     and now - self.members[b["holder"]].get("seen", now) > 9:
                 g.bomb_drop(b["holder"])                   # 폭탄 든 사람 연결 끊김
             g.tick(now)
+            if self.stylist and getattr(self.stylist, "big_off", False) and not getattr(self, "_bo_told", True):
+                self._bo_told = True
+                self.notices.append(f"🤖 Sonnet 을 못 써서 이번 판은 Haiku 로만 말해요 — {getattr(self.stylist, 'big_reason', '')}"
+                                    " (config.json 의 claude_model_big 이름이나 키 권한을 확인해 주세요)")
             if g.phase == "end":
+                if not self.logged and self.stylist:
+                    self.notices.append(g.usage_line())       # 방장에게만: 이번 판 Sonnet/Haiku/기본 대사 횟수 + 예상 비용
                 self.save_game()
             changed = g.version != self.sent_ver
             if changed or now - self.last_views > 2.5:
@@ -554,6 +565,9 @@ class App:
             self.host.banmal = self.st.get("banmal", True)
             self.host.bomb = self.st.get("bomb", True)
             self.host.test = {k[5:]: v for k, v in self.cfg.items() if k.startswith("test_") and v}
+            bm = str(self.cfg.get("claude_big_mode", "half")).lower()
+            self.host.big_mode = bm if bm in ("key", "half", "all") else "half"
+            self.host.free_talk = self.cfg.get("claude_free_talk", True) is not False
         if mode == "solo":
             self.host.total = 8
         self.lobby, self.view, self.gid, self.last_seq = None, None, "", 0

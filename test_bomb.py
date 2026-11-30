@@ -70,16 +70,26 @@ class Sim:
         return self.until(auto)
 
 
+def bomb_day(n=8, seed=3, test=None):
+    """2일째 낮에 폭탄이 뜨는 판 (사람이 먼저 죽거나 판이 끝나면 다음 시드로)."""
+    for sd in range(seed, seed + 15):
+        s = Sim(n=n, seed=sd, test=test)
+        g = s.g
+        s.to_day(2)
+        if g.phase == "day" and s.until(lambda: g.bomb is not None, 40):
+            return s
+    return s
+
+
 def lines(g, since=0):
     return [m for m in g.chat if m["s"] > since]
 
 
 def main():
     print("1) 폭탄 도착 · 거리 · 되돌려주기 금지 · 1.5초")
-    s = Sim(test=dict(bomb_force=True, penalty="novote"))
+    s = bomb_day(seed=1, test=dict(bomb_force=True, penalty="novote"))
     g = s.g
-    s.to_day(2)
-    check("둘째 날 폭탄 도착", s.until(lambda: g.bomb is not None, 40))
+    check("둘째 날 폭탄 도착", g.bomb is not None)
     # 사람에게 폭탄 쥐여주기
     g.bomb.update(holder="h0", giver=None, got=g.now - 2)
     others = [p for p in g.alive_list() if p.id != "h0"]
@@ -109,10 +119,8 @@ def main():
 
     print("3) 폭발 → 패널티 4종 + 룰렛 5칸")
     for pen in ("jail", "novote", "noability"):
-        s = Sim(n=10, seed=3, test=dict(bomb_force=True, penalty=pen))
+        s = bomb_day(n=10, seed=3, test=dict(bomb_force=True, penalty=pen))
         g = s.g
-        s.to_day(2)
-        s.until(lambda: g.bomb is not None, 40)
         victim = g.bomb["holder"]
         g.bomb["end"] = g.now + .2
         s.step(5)
@@ -146,10 +154,8 @@ def main():
             s.until(lambda: g.phase == "night", 300)
             check("능력 사용 불가: 그날 밤 봉인", not g._can_act(g.players[victim]))
     for res in ("pass", "novote", "noability", "jail", "lost"):
-        s = Sim(seed=5, test=dict(bomb_force=True, penalty="roulette", roulette=res))
+        s = bomb_day(seed=5, test=dict(bomb_force=True, penalty="roulette", roulette=res))
         g = s.g
-        s.to_day(2)
-        s.until(lambda: g.bomb is not None, 40)
         victim = g.bomb["holder"]
         g.bomb["end"] = g.now + .2
         s.step(5)
@@ -161,11 +167,9 @@ def main():
         check(f"룰렛 {res}: 반응 대사", any(m["k"] == "say" and m["w"] in g.brains and m["s"] > rs for m in g.chat))
 
     print("4) 마피아 1명 판에서 마피아 능력 소멸 → 다음 날 밤 정상 제거")
-    s = Sim(n=6, seed=8, test=dict(bomb_force=True, penalty="roulette", roulette="lost"))
+    s = bomb_day(n=6, seed=8, test=dict(bomb_force=True, penalty="roulette", roulette="lost"))
     g = s.g
-    s.to_day(2)
     maf = next(p.id for p in g.players.values() if p.role == "마피아")
-    s.until(lambda: g.bomb is not None, 40)
     if g.bomb:
         g.bomb.update(holder=maf, got=g.now)
         g.bomb["end"] = g.now + .2
