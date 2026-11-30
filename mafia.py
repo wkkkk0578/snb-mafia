@@ -5,6 +5,7 @@
 진행: 방을 만든 사람(방장) PC가 사회자 역할 — 게임 엔진과 AI 플레이어가 방장 PC에서 돈다.
 """
 import json
+import math
 import os
 import queue
 import random
@@ -20,7 +21,7 @@ sys.path.insert(0, HERE)
 import mafia_core as core  # noqa: E402
 import desk as deskmod  # noqa: E402
 
-VERSION = "2.6"
+VERSION = "2.7"
 # 설정(닉네임·고유 ID·창 위치)은 PC마다 따로 — 게임 폴더를 압축해 나눠줘도 ID가 겹치지 않게
 APPDIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SnBMafia")
 SETTINGS = os.path.join(APPDIR, "settings.json")
@@ -664,11 +665,12 @@ class App:
                                spacing3=self.px(5))
         self.txt.tag_configure("privl", foreground=GOLD, font=self.f(9, True), spacing1=self.px(4), spacing3=self.px(3))
         self.txt.tag_configure("head", font=self.f(9, True), spacing1=self.px(8))
-        self.txt.tag_configure("body", lmargin1=self.px(14), lmargin2=self.px(14), rmargin=self.px(40), spacing1=self.px(2),
-                               spacing3=self.px(1))
-        self.txt.tag_configure("mine", justify="right", lmargin1=self.px(40), lmargin2=self.px(40), spacing1=self.px(6),
+        self.txt.tag_configure("body", lmargin1=self.px(14), lmargin2=self.px(14), rmargin=self.px(4), spacing1=self.px(1),
                                spacing3=self.px(2))
-        self.txt.tag_configure("minebg", background="#d9e6ff", foreground="#1b2a4a")
+        self.txt.tag_configure("mine", justify="right", lmargin1=self.px(14), lmargin2=self.px(14), rmargin=self.px(4),
+                               spacing1=self.px(7), spacing3=self.px(3))
+        self.txt.tag_configure("minebg", foreground="#2457c5", font=self.f(10, True))   # 배경(형광펜) 없이 글자색만
+        self.txt.tag_configure("nbg", foreground="#1f2330")
         self.txt.tag_configure("flag", background="#fff1c2")
         self.txt.bind("<Double-Button-1>", self.flag_line)
         for txt, d in (("◀", -1), ("▶", 1)):
@@ -874,7 +876,7 @@ class App:
             self._last_spk = None
         elif mine:
             pre = {"mafia": "[마피아] ", "dead": "[유령] "}.get(kind, "")
-            t.insert("end", " " + pre + text + " ", ("mine", "minebg", mt))
+            t.insert("end", pre + text, ("mine", "minebg", mt))
             t.insert("end", "\n", ("mine",))
             self._last_spk = (name, kind, True)
             self._last_spk_t = now
@@ -888,8 +890,14 @@ class App:
             if not same:
                 pre = {"mafia": "🔪 ", "dead": "👻 "}.get(kind, "")
                 t.insert("end", "● ", ("head", self.ctag(col, "bar")))
-                t.insert("end", pre + name + "\n", ("head", self.ctag(col, "name")))
-            t.insert("end", " " + text + " ", ("body", self.ctag(col, "bg"), mt))
+                t.insert("end", pre + name, ("head", self.ctag(col, "name")))
+                tr = getattr(self, "ntier", {}).get(name)
+                ph = self.glove_photo(tr, self.px(15)) if tr in core.TIER else None
+                if ph is not None:
+                    t.insert("end", " ", ("head",))
+                    t.image_create("end", image=ph, align="center", padx=1)
+                t.insert("end", "\n", ("head",))
+            t.insert("end", text, ("body", "nbg", mt))
             t.insert("end", "\n", ("body",))
             self._last_spk = (name, kind, False)
             self._last_spk_t = now
@@ -1008,6 +1016,11 @@ class App:
         if after != before:
             up = [t[0] for t in core.TIERS].index(after) > [t[0] for t in core.TIERS].index(before)
             self.add_line("priv", ("🎉 티어 상승! " if up else "티어 변경: ") + f"{core.TIER[before]['name']} → {core.TIER[after]['name']}")
+            if up:
+                c_ = core.TIER[after]["color"]
+                self.root.after(4500, lambda: (self.desk.banner("승급!", f"{core.TIER[before]['name']} → {core.TIER[after]['name']}",
+                                                                color=c_ + (255,), tint="#0a0614", dim=.45, shake=True),
+                                               self.desk.fx(self.me, "dance", 5)))
         if self.host:
             self.host.members[self.me]["tier"] = after
         self.last_hi = 0
@@ -1123,6 +1136,7 @@ class App:
             self.last_from_host = now
             self.set_view(gid, m.get("v"), now)
         elif t == "lchat" and not (self.lobby or {}).get("started"):
+            self.__dict__.setdefault("ntier", {}).update({mm["nick"]: mm.get("tier") for mm in (self.lobby or {}).get("members", [])})
             self.add_line("say", str(m.get("x", ""))[:200], str(m.get("nick", "?"))[:10])
         elif t == "bye" and self.lobby and m.get("id") == self.lobby.get("host"):
             self.status = ("방장이 나갔어요.", RED)
@@ -1141,6 +1155,7 @@ class App:
         first = self.last_seq == 0
         self.view, self.view_at = v, now
         self.ncol = {p["n"]: p["c"] for p in v.get("players", []) if p.get("c")}
+        self.ntier = {p["n"]: p.get("tier") for p in v.get("players", [])}
         if v.get("phase") == "end" and v.get("winner"):
             self.record_result(gid, v)
         for c in v.get("chat", []):
@@ -1407,6 +1422,19 @@ class App:
                 cv.create_oval(cx - R - 7, cy - R - 7, cx + R + 7, cy + R + 7, outline="#2f9e44", width=3)
             if p.get("acc") and v and v["phase"] in ("defense", "judge"):
                 cv.create_oval(cx - R - 7, cy - R - 7, cx + R + 7, cy + R + 7, outline="#ff9b3d", width=3)
+            tr = p.get("tier")
+            if tr in core.TIER and tr != "white" and alive:
+                tc = "#%02x%02x%02x" % core.TIER[tr]["color"]
+                lv = [t_[0] for t_ in core.TIERS].index(tr)
+                rw = 2 if lv < 4 else (3 if lv < 6 else 4)
+                cv.create_oval(cx - R - 4, cy - R - 4, cx + R + 4, cy + R + 4, outline=tc, width=rw)
+                if tr == "star":
+                    for an in (.6, 2.3, 4.1):
+                        sx_, sy_ = cx + (R + 4) * math.cos(an), cy + (R + 4) * math.sin(an)
+                        r_ = self.px(4)
+                        cv.create_polygon(sx_, sy_ - r_, sx_ + r_ * .3, sy_ - r_ * .3, sx_ + r_, sy_, sx_ + r_ * .3, sy_ + r_ * .3,
+                                          sx_, sy_ + r_, sx_ - r_ * .3, sy_ + r_ * .3, sx_ - r_, sy_, sx_ - r_ * .3, sy_ - r_ * .3,
+                                          fill="#ffe27a", outline="#d69600")
             cv.create_oval(cx - R, cy - R, cx + R, cy + R, fill=fill, outline=TXT if pid == self.me else "",
                            width=2)
             cv.create_text(cx, cy, text=(p["n"][:1] or "?"), font=self.f(9 if small else 15, True),

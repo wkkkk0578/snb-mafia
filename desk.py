@@ -150,8 +150,8 @@ def draw_runs(im, x, y, text, f, es, fill):
             x += f.getlength(t)
 
 
-def bubble_img(text, kind="say"):
-    """말풍선. kind: say(흰) / mafia(붉은) / dead(회청 · 유령)."""
+def bubble_img(text, kind="say", tier=None):
+    """말풍선. kind: say(흰) / mafia(붉은) / dead(회청 · 유령). say 는 티어 스킨 (테두리·바탕·무늬)."""
     f, es = font(12.5 * SC["v"], bold=False), 14 * SC["v"]
     maxw = 190 * SC["v"]
     paper = {"mafia": MAFIA_PAPER, "dead": GHOST_PAPER}.get(kind, PAPER)
@@ -174,22 +174,123 @@ def bubble_img(text, kind="say"):
     lw = [sum(text_w(t, e, f, es) for t, e in runs(l)) for l in lines]
     tw = max(lw + [0]) / SC["v"]
     lh = 18
-    w, h, tail = max(tw + 26, 40), len(lines) * lh + 14, 8
+    lvl = TIER_ORDER.index(tier) if (kind == "say" and tier in TIER_ORDER) else -1
+    deco = 14 if lvl >= 5 else 0                               # 보라·별: 양옆 무늬 자리
+    w, h, tail = max(tw + 26 + deco * 2, 40), len(lines) * lh + 14, 8
+    edge, bw_ = INK, 2.2
+    if lvl >= 1:
+        c_ = TIER_RGB[tier]
+        edge = tuple(int(v * .62) for v in c_) + (255,)
+        if tier == "star":
+            edge = (214, 150, 0, 255)
+        if lvl >= 2:
+            paper = tuple(min(255, int(v + (255 - v) * .88)) for v in c_) + (255,)
+        bw_ = 2.6 if lvl >= 4 else 2.2
 
     def dr(g, k):
-        c, b = w * k / 2, 2.2 * k
-        g.rounded_rectangle((0, 0, w * k - 1, h * k - 1), 13 * k, fill=INK)
-        g.polygon([(c - 8 * k, h * k - 3 * k), (c + 8 * k, h * k - 3 * k), (c, (h + tail) * k - 1)], fill=INK)
+        c, b = w * k / 2, bw_ * k
+        g.rounded_rectangle((0, 0, w * k - 1, h * k - 1), 13 * k, fill=edge)
+        g.polygon([(c - 8 * k, h * k - 3 * k), (c + 8 * k, h * k - 3 * k), (c, (h + tail) * k - 1)], fill=edge)
         g.rounded_rectangle((b, b, w * k - 1 - b, h * k - 1 - b), 13 * k - b, fill=paper)
         g.polygon([(c - 8 * k + b * 1.3, h * k - 3 * k - b), (c + 8 * k - b * 1.3, h * k - 3 * k - b),
                    (c, (h + tail) * k - 1 - b * 1.8)], fill=paper)
+        if deco:
+            for fx in (9, w - 9):
+                X, Y, R = fx * k, h * k / 2, 4 * k
+                if tier == "purple":
+                    heart(g, X, Y, R, TIER_RGB["purple"] + (255,))
+                else:
+                    sparkle(g, X, Y, R * 1.3, (255, 196, 30, 255))
     im = smooth(w, h + tail, dr)
     for i, l in enumerate(lines):
         draw_runs(im, px(w / 2) - lw[i] / 2, px(7 + lh / 2 + i * lh), l, f, es, INK)
+    if tier == "star" and kind == "say":                       # 별: 은은한 금빛
+        pad = px(10)
+        glow = Image.new("RGBA", (im.width + pad * 2, im.height + pad * 2), (0, 0, 0, 0))
+        gl = Image.new("RGBA", im.size, (255, 196, 40, 0))
+        gl.putalpha(im.getchannel("A").point(lambda v: v * 150 // 255))
+        glow.alpha_composite(gl, (pad, pad))
+        glow = glow.filter(ImageFilter.GaussianBlur(px(5)))
+        glow.alpha_composite(im, (pad, pad))
+        return glow
     return soft_shadow(im, blur=4, dy=2, alpha=60)
 
 
-def name_tag(nick, sub="", mine=False, dead=False, ai=False, mafia=False, tier=None):
+def heart(g, X, Y, R, fill):
+    g.ellipse((X - R, Y - R * .8, X, Y + R * .2), fill=fill)
+    g.ellipse((X, Y - R * .8, X + R, Y + R * .2), fill=fill)
+    g.polygon([(X - R * .98, Y - R * .15), (X + R * .98, Y - R * .15), (X, Y + R * 1.15)], fill=fill)
+
+
+def sparkle(g, X, Y, R, fill):
+    g.polygon([(X, Y - R), (X + R * .28, Y - R * .28), (X + R, Y), (X + R * .28, Y + R * .28), (X, Y + R),
+               (X - R * .28, Y + R * .28), (X - R, Y), (X - R * .28, Y - R * .28)], fill=fill)
+
+
+def snow(g, X, Y, R, fill, w):
+    for a in range(3):
+        an = a * math.pi / 3
+        g.line((X - R * math.cos(an), Y - R * math.sin(an), X + R * math.cos(an), Y + R * math.sin(an)), fill=fill, width=w)
+
+
+_GLOW = {}
+
+
+def aura_img(tier, frame=0, burst=-1):
+    """C. 캐릭터 연출: 발밑 링 + (파랑) 눈송이 · (보라) 하트 오라 · (별) 금빛 후광 + 반짝이. frame 은 0~23 (3초 한 바퀴).
+    burst 0~5: 말할 때 한 번 '팡' 퍼지는 하트/별."""
+    ring = ground_shadow(tier)
+    lvl = TIER_ORDER.index(tier) if tier in TIER_ORDER else -1
+    if lvl < 4 and burst < 0:
+        return ring
+    W, H = SIZE * 1.7, SIZE * 1.6
+    out = Image.new("RGBA", (px(W), px(H)), (0, 0, 0, 0))
+    c = TIER_RGB.get(tier, (210, 212, 222))
+    cy = H - SIZE * .55
+    if lvl >= 4:
+        if tier not in _GLOW:
+            gl = Image.new("RGBA", out.size, (0, 0, 0, 0))
+            a = 95 if tier == "star" else 60
+            ImageDraw.Draw(gl).ellipse((px(W / 2 - SIZE * .55), px(cy - SIZE * .62), px(W / 2 + SIZE * .55), px(cy + SIZE * .55)),
+                                       fill=(255, 205, 70, a) if tier == "star" else c + (a,))
+            _GLOW[tier] = gl.filter(ImageFilter.GaussianBlur(px(11)))
+        out.alpha_composite(_GLOW[tier])
+    t = frame / 24
+
+    def dr(g, k):
+        X0, Y0 = W / 2 * k, cy * k
+        if tier == "blue":                                     # 눈송이가 천천히 내려옴
+            for i, bx in enumerate((-.62, .55, -.35, .68)):
+                yy = ((t + i * .27) % 1)
+                snow(g, X0 + bx * SIZE * k, (cy - SIZE * .75 + yy * SIZE * 1.1) * k, 3.6 * k, (255, 255, 255, 235), int(1.6 * k))
+        elif tier == "purple":                                 # 하트가 살랑살랑 올라감
+            for i, bx in enumerate((-.6, .58, .2)):
+                yy = 1 - ((t + i * .33) % 1)
+                al = int(235 * min(1, yy * 2.5))
+                heart(g, X0 + (bx * SIZE + math.sin((t + i) * 6.28) * 4) * k, (cy - SIZE * .8 + yy * SIZE) * k, 4.2 * k, c + (al,))
+        elif tier == "star":                                   # 반짝이가 빙글빙글
+            for i in range(5):
+                an = (t + i / 5) * 2 * math.pi
+                r_ = (.62 + .08 * math.sin(an * 2)) * SIZE
+                sz = (3 + 2.5 * abs(math.sin(an * 1.5 + i))) * k
+                sparkle(g, X0 + math.cos(an) * r_ * k, Y0 + math.sin(an) * r_ * .7 * k, sz, (255, 226, 96, 255))
+        if burst >= 0:                                         # 말할 때 팡
+            rr = (.35 + burst * .12) * SIZE
+            al = int(255 * (1 - burst / 6))
+            for i in range(8):
+                an = i / 8 * 2 * math.pi
+                X, Y = X0 + math.cos(an) * rr * k, Y0 + math.sin(an) * rr * .8 * k
+                if tier == "purple":
+                    heart(g, X, Y, 4 * k, c + (al,))
+                else:
+                    sparkle(g, X, Y, 5 * k, (255, 220, 80, al))
+    out.alpha_composite(smooth(W, H, dr))
+    out.alpha_composite(ring, ((out.width - ring.width) // 2, out.height - ring.height))
+    return out
+
+
+
+def name_tag(nick, sub="", mine=False, dead=False, ai=False, mafia=False, tier=None, shine=-1):
     """이름표: 둥근 알약 + (티어 장갑) + 닉네임 (+ AI 칩, + 작은 부가 글자: 아는 직업 등)."""
     f, fs = font(11.5 * SC["v"]), font(9 * SC["v"])
     gl = 17 if tier in TIER_RGB else 0
@@ -206,6 +307,19 @@ def name_tag(nick, sub="", mine=False, dead=False, ai=False, mafia=False, tier=N
         b = 2 * k
         g.rounded_rectangle((b, b, w * k - 1 - b, h * k - 1 - b), h * k / 2 - b, fill=paper)
     im = smooth(w, h, dr)
+    if gl and not dead and tier in ("blue", "purple", "star"):
+        c_ = TIER_RGB[tier]
+        ov = Image.new("RGBA", im.size, (0, 0, 0, 0))
+        od = ImageDraw.Draw(ov)
+        for x in range(im.width):                             # 왼→오 은은한 그라데이션
+            od.line((x, 0, x, im.height), fill=c_ + (int(18 + 46 * x / im.width),))
+        if shine >= 0:                                        # 빛줄기가 스윽 지나감
+            sx = int(-px(16) + (im.width + px(32)) * shine / 7)
+            od.polygon([(sx, 0), (sx + px(9), 0), (sx - px(4), im.height), (sx - px(13), im.height)], fill=(255, 255, 255, 150))
+        inner = Image.new("L", im.size, 0)
+        ImageDraw.Draw(inner).rounded_rectangle((px(2), px(2), im.width - px(2) - 1, im.height - px(2) - 1), px(h / 2 - 2), fill=255)
+        ov.putalpha(Image.composite(ov.getchannel("A"), Image.new("L", im.size, 0), inner))
+        im = Image.alpha_composite(im, ov)
     if gl:
         im.alpha_composite(glove_img(tier, 15), (px(7), px((h - 15) / 2)))
     ImageDraw.Draw(im).text((px(10 + gl), px(h / 2)), nick, font=f, fill=(110, 110, 118, 255) if dead else INK, anchor="lm")
@@ -345,6 +459,7 @@ def ground_shadow(tier=None):
     return smooth(w, h, dr)
 
 
+TIER_ORDER = ["white", "red", "yellow", "green", "blue", "purple", "star"]
 TIER_RGB = {"white": (210, 212, 222), "red": (232, 84, 76), "yellow": (246, 196, 48), "green": (78, 186, 106),
             "blue": (74, 143, 231), "purple": (155, 107, 227), "star": (255, 180, 0)}
 
@@ -720,6 +835,7 @@ class Avatar:
 
     def say(self, text, kind="say", sec=6.0):
         self.bubble, self.bubble_kind = text[:120], kind
+        self.say_t = time.time()
         if self.alive:
             self.hop_t = self.tick
         self.bubble_until = time.time() + min(9.0, sec + len(text) * 0.05)
@@ -1209,20 +1325,30 @@ class Desk:
         v["body"].place(cx - bw / 2, bottom - bh + px(2))
         if not isinstance(self._shadow, dict):
             self._shadow = {}
-        if a.tier not in self._shadow:
-            self._shadow[a.tier] = ground_shadow(a.tier)
+        lvl = TIER_ORDER.index(a.tier) if a.tier in TIER_ORDER else -1
+        frame = int(now * 8) % 24 if lvl >= 4 else 0
+        bt = now - getattr(a, "say_t", -99)
+        burst = int(bt / .1) if (lvl >= 5 and bt < .6) else -1
+        skey = (a.tier, frame, burst)
+        if skey not in self._shadow:
+            if len(self._shadow) > 300:
+                self._shadow.clear()
+            self._shadow[skey] = aura_img(a.tier, frame, burst)
         if a.alive:
-            v["shadow"].image(("s", a.tier), lambda: self._shadow[a.tier])
+            v["shadow"].image(("s",) + skey, lambda: self._shadow[skey])
             sw, sh = v["shadow"].size
-            v["shadow"].place(cx - sw / 2, self.ground * S - sh / 2 - px(3))
+            ring_h = ground_shadow(a.tier).height if (lvl >= 4 or burst >= 0) else sh
+            v["shadow"].place(cx - sw / 2, self.ground * S - sh + ring_h / 2 - px(3))
         else:
             v["shadow"].image("none", lambda: Image.new("RGBA", (1, 1), (0, 0, 0, 0)))
         bub = a.bubble if now < a.bubble_until else ""
-        lkey = (a.nick, a.sub, a.mine, a.alive, a.ai, a.mafia, bub, a.bubble_kind if bub else "", a.tier)
+        ph_ = (now + (hash(a.id) % 7) * .5) % 4.5                 # 4.5초마다 이름표에 빛줄기
+        shine = int(ph_ / .7 * 7) if (ph_ < .7 and a.tier in ("blue", "purple", "star") and a.alive) else -1
+        lkey = (a.nick, a.sub, a.mine, a.alive, a.ai, a.mafia, bub, a.bubble_kind if bub else "", a.tier, shine)
 
         def mk():
-            parts = ([bubble_img(bub, a.bubble_kind)] if bub else []) + \
-                    [name_tag(a.nick, a.sub, a.mine, not a.alive, a.ai, a.mafia, a.tier)]
+            parts = ([bubble_img(bub, a.bubble_kind, a.tier)] if bub else []) + \
+                    [name_tag(a.nick, a.sub, a.mine, not a.alive, a.ai, a.mafia, a.tier, shine)]
             w = max(i.width for i in parts)
             h = sum(i.height for i in parts) - px(6) * (len(parts) - 1)
             out = Image.new("RGBA", (w, h), (0, 0, 0, 0))

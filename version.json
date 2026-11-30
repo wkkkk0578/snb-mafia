@@ -1,11 +1,11 @@
 {
- "version": 24,
+ "version": 25,
  "note": "💣 폭탄 이벤트 + 랜덤 패널티 + 룰렛 + 감옥",
  "files": {
-  "mafia.py": "05515818c76e7461a605912f801bff1d986087ffa77c9fabad06971282255bcb",
+  "mafia.py": "da3629d03a0b6f446bca2d6dcb27a4edd1373387b3d8b1ff2123fa783e0c9bd5",
   "mafia_core.py": "90e9373de01085ec7f827d1bd6a6ce0f9f8764f628156206e502fd476ee5e415",
-  "desk.py": "4b629331e9670f52b8b09cf0fdabb9d80f0ed18529c06021ddc799932de5ef5f",
+  "desk.py": "dd7b428d015c8fbbf8ef0e96e5320e872fd4e5daa4cff8e947d70b9046667ae9",
   "launcher.py": "15435bfff37e642829c67a8b2482b04b2d375d8240eaa7489ff8de4efeb4cd37",
-  "안내.txt": "cd9f4ff2f0dabc8420c910923a2e352ab03031e64dc921b016bc07a097f9a7f6"
+  "안내.txt": "e65f2c1ebd293f3f04086f42c8083b4858fa1db6fe97fdbb4b94d76c5c4e10ec"
  }
 }
