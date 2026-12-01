@@ -21,12 +21,13 @@ sys.path.insert(0, HERE)
 import mafia_core as core  # noqa: E402
 import desk as deskmod  # noqa: E402
 
-VERSION = "3.2"
+VERSION = "3.3"
 # 설정(닉네임·고유 ID·창 위치)은 PC마다 따로 — 게임 폴더를 압축해 나눠줘도 ID가 겹치지 않게
 APPDIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SnBMafia")
 SETTINGS = os.path.join(APPDIR, "settings.json")
 ROLE_HIST = os.path.join(APPDIR, "role_history.json")    # 사람별 최근 직업 (방장 PC) — 시민만 계속 나오지 않게
 STATS = os.path.join(APPDIR, "my_stats.json")             # 내 전적 (내 PC 에 저장 → 누가 방장이든 이어짐)
+APP_NAME = "아기새 채팅방"                                 # 🐣 남이 볼 수 있는 곳(창 제목·작업 표시줄·시작 화면)에 쓰는 위장 이름
 KBFILE = os.path.join(APPDIR, "kb.json")                   # 📚 AI 지식 베이스 (게임 전반 교훈, 방장 PC)
 LOGDIR = os.path.join(APPDIR, "logs")                     # 판별 채팅 기록 · 이상한 말 표시
 OLD_SETTINGS = os.path.join(HERE, "settings.json")
@@ -392,7 +393,13 @@ class App:
         if self.st is None:                      # 옛 위치(게임 폴더)의 설정은 닉네임 등만 가져오고 ID는 새로
             self.st = {k: v for k, v in read_json(OLD_SETTINGS, {}).items() if k != "id"}
         self.root = tk.Tk()
-        self.root.title("S&B 마피아")
+        self.root.title(APP_NAME)                          # 🐣 바깥에 보이는 이름은 위장 (작업 표시줄·창 제목)
+        try:
+            from PIL import ImageTk
+            self._icon = [ImageTk.PhotoImage(deskmod.chick_icon(sz), master=self.root) for sz in (64, 32, 16)]
+            self.root.iconphoto(True, *self._icon)
+        except Exception:
+            pass
         self.root.configure(bg=BG)
         try:
             self.S = max(1.0, self.root.winfo_fpixels("1i") / 96)
@@ -480,9 +487,14 @@ class App:
         self.chat_fr = None
         fr = tk.Frame(self.root, bg=BG)
         fr.pack(fill="both", expand=True, padx=self.px(28), pady=self.px(26))
-        tk.Label(fr, text="🔪", bg=BG, fg=TXT, font=(self.EF, 40)).pack(pady=(self.px(20), 0))
-        tk.Label(fr, text="S&B 마피아", bg=BG, fg=TXT, font=self.f(22, True)).pack()
-        tk.Label(fr, text="동료 + 페르소나 AI 들과 함께하는 마피아", bg=BG, fg=SUB, font=self.f(10)).pack(pady=(0, self.px(22)))
+        try:
+            from PIL import ImageTk
+            self._logo = ImageTk.PhotoImage(deskmod.chick_icon(self.px(72)), master=self.root)
+            tk.Label(fr, image=self._logo, bg=BG).pack(pady=(self.px(20), self.px(6)))
+        except Exception:
+            tk.Label(fr, text="🐣", bg=BG, fg=TXT, font=(self.EF, 40)).pack(pady=(self.px(20), 0))
+        tk.Label(fr, text=APP_NAME, bg=BG, fg=TXT, font=self.f(22, True)).pack()
+        tk.Label(fr, text="우리끼리 쓰는 작은 채팅방", bg=BG, fg=SUB, font=self.f(10)).pack(pady=(0, self.px(22)))
 
         def field(label, val):
             tk.Label(fr, text=label, bg=BG, fg=SUB, font=self.f(10), anchor="w").pack(fill="x")
@@ -2591,7 +2603,7 @@ class App:
             old.destroy()
         b = tk.Toplevel(self.root)
         setattr(self, attr, b)
-        b.title(title)
+        b.title(APP_NAME)                                  # 작업 표시줄엔 위장 이름만
         b.configure(bg=BG)
         b.attributes("-topmost", True)
         x, y = self.root.winfo_rootx(), self.root.winfo_rooty()
@@ -2812,7 +2824,7 @@ class App:
             self.board.lift()
             return
         b = self.board = tk.Toplevel(self.root)
-        b.title("📋 직업판")
+        b.title(APP_NAME)
         b.configure(bg=BG)
         b.attributes("-topmost", True)
         x, y = self.root.winfo_rootx(), self.root.winfo_rooty()

@@ -234,6 +234,22 @@ def snow(g, X, Y, R, fill, w):
 
 
 
+def chick_icon(size=64):
+    """🐣 창 아이콘 (아기새 채팅방): 노란 병아리 + 말풍선 꼬리."""
+    k = 4
+    S = size * k
+    im = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    g = ImageDraw.Draw(im)
+    g.rounded_rectangle((S * .04, S * .04, S * .96, S * .86), radius=S * .26, fill=(255, 214, 72, 255))   # 말풍선 몸
+    g.polygon([(S * .26, S * .78), (S * .2, S * .98), (S * .44, S * .82)], fill=(255, 214, 72, 255))       # 꼬리
+    g.ellipse((S * .52, S * .3, S * .64, S * .42), fill=(45, 40, 40, 255))                                  # 눈
+    g.ellipse((S * .56, S * .31, S * .6, S * .35), fill=(255, 255, 255, 255))
+    g.polygon([(S * .68, S * .44), (S * .86, S * .5), (S * .68, S * .56)], fill=(255, 140, 40, 255))      # 부리
+    g.ellipse((S * .26, S * .46, S * .5, S * .66), fill=(255, 190, 40, 255))                                # 날개
+    g.ellipse((S * .4, S * .48, S * .5, S * .56), fill=(255, 160, 150, 160))                                # 볼터치
+    return im.resize((size, size), Image.LANCZOS)
+
+
 # ---------------------------------------------------------------- 👻 유령 · ✨ 기억 조각
 def ghost_img(src, face_right, glow=True):
     """내 캐릭터를 반투명 하늘색 유령으로 (아래쪽이 흐려지며 사라짐)."""

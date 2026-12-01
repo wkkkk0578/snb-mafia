@@ -1,11 +1,11 @@
 {
- "version": 30,
- "note": "📚 AI 노트(판마다 교훈이 쌓여 AI가 점점 똑똑해짐) + 사람 같은 말투 + 부드러운 채팅창 크기 조절 + 간소화 시 바탕화면 효과 끔",
+ "version": 31,
+ "note": "🐣 아기새 채팅방으로 위장 (창 제목·작업 표시줄·시작 화면·아이콘)",
  "files": {
-  "mafia.py": "1ea589cabd1507b6f40fada24f77b8b1b7b9eab43490107f48577e32e35121c4",
+  "mafia.py": "723d82ebf1502679c3de9faa3c7ac42da7b0f14137c5c6cd9abd49ab4c10df76",
   "mafia_core.py": "da1f1eeb27cf1da46f44309d86ad710521cefb51ca15970b66d089832d081626",
-  "desk.py": "bb06b1aa3a32c37c0e2cf9805d19b1cf36bac97768a02b9250729252240499c2",
+  "desk.py": "552b6f72b735666fe026eadb48d7d854587005d01981515c90a9ee0e5d60b508",
   "launcher.py": "15435bfff37e642829c67a8b2482b04b2d375d8240eaa7489ff8de4efeb4cd37",
-  "안내.txt": "db546ad5bcecb2cc607512e30468937ae33194662604bc7627fbe6ffa04935bb"
+  "안내.txt": "1577d1c0e1ba860897fc287752b91363bffbe328c822dbb16b94993005192a42"
  }
 }
