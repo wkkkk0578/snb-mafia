@@ -21,7 +21,7 @@ sys.path.insert(0, HERE)
 import mafia_core as core  # noqa: E402
 import desk as deskmod  # noqa: E402
 
-VERSION = "3.0"
+VERSION = "3.1"
 # 설정(닉네임·고유 ID·창 위치)은 PC마다 따로 — 게임 폴더를 압축해 나눠줘도 ID가 겹치지 않게
 APPDIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SnBMafia")
 SETTINGS = os.path.join(APPDIR, "settings.json")
@@ -257,7 +257,7 @@ class Host:
         elif kind == "judge":
             g.judge_vote(pid, bool(target))
         elif kind == "say":
-            g.say(pid, text)
+            g.say(pid, text, target if isinstance(target, list) else None)
         elif kind == "bomb_pass":
             g.bomb_pass(pid, target)
         elif kind == "spin":
@@ -670,6 +670,15 @@ class App:
         chat = tk.Frame(self.root, bg=PANEL, highlightthickness=1, highlightbackground=LINE)
         chat.pack(fill="both", expand=True, padx=self.px(10), pady=(self.px(2), 0))
         self.chat_fr, self.top_fr = chat, top
+        # ━ 끌어서 채팅창 크기 조절: 위로 끌면 위쪽(직업 설명·목록)이 접히며 채팅창이 커짐, 아래로 끌면 반대. 더블클릭 = 자동
+        self.grip = tk.Frame(self.root, bg=BG, height=self.px(9), cursor="sb_v_double_arrow")
+        gl = tk.Frame(self.grip, bg="#c9ceda", height=self.px(3), width=self.px(46), cursor="sb_v_double_arrow")
+        gl.place(relx=.5, rely=.5, anchor="center")
+        for w_ in (self.grip, gl):
+            w_.bind("<ButtonPress-1>", self.grip_start)
+            w_.bind("<B1-Motion>", self.grip_move)
+            w_.bind("<Double-Button-1>", lambda e: self.set_user_mode(None))
+        self.grip.pack(fill="x", padx=self.px(10), before=chat)
         self.txt = tk.Text(chat, bg=PANEL, fg=TXT, font=self.f(10), relief="flat", wrap="char", height=4,
                            padx=self.px(8), pady=self.px(6), state="disabled", cursor="arrow", spacing1=self.px(2))
         sb = tk.Scrollbar(chat, command=self.txt.yview)
@@ -704,6 +713,8 @@ class App:
             self.root.after_idle(self.update_jump)
         self.txt.configure(yscrollcommand=_ys)
         self.txt.bind("<Double-Button-1>", self.flag_line)
+        self.txt.bind("<Button-3>", self.reply_menu)              # 우클릭 → ↩ 답장
+        self.txt.bind("<Button-2>", self.reply_menu)              # (맥 트랙패드)
         for txt, d in (("◀", -1), ("▶", 1)):
             b = self.btn(inp, txt, None, SOFT, small=True)
             b.configure(command=lambda: None, padx=self.px(6))
@@ -717,6 +728,12 @@ class App:
         bp.configure(padx=self.px(6))
         bp.pack(side="left", padx=(0, self.px(6)))
         self.inp_fr = inp
+        self.reply_bar = tk.Frame(self.root, bg="#eef1fb")
+        self.l_reply = tk.Label(self.reply_bar, text="", bg="#eef1fb", fg="#4a5bd4", font=self.f(9, True), anchor="w")
+        self.l_reply.pack(side="left", fill="x", expand=True, padx=(self.px(10), 0), pady=self.px(2))
+        tk.Button(self.reply_bar, text="✕", command=lambda: self.set_reply(None), bg="#eef1fb", fg=SUB, relief="flat",
+                  bd=0, font=self.f(9, True), cursor="hand2").pack(side="right", padx=self.px(8))
+        self.reply_to = None
         self.inp_move = [b_ for b_ in inp.winfo_children()]          # ◀ ▶ ⤒ ⬇ (간소화 모드에선 숨김)
         self.e_chat = tk.Entry(inp, font=self.f(11), bg=PANEL, fg=TXT, insertbackground=TXT, relief="flat",
                                highlightthickness=1, highlightbackground=LINE, highlightcolor=ACCENT)
@@ -790,7 +807,34 @@ class App:
         if getattr(self, "mini", False):
             return "chat"
         h = (self.root.winfo_height() if self.root.winfo_ismapped() else self.px(760)) / self.S
-        return next(m for lim, m in self.SIZE_STEPS if h >= lim)
+        auto = next(m for lim, m in self.SIZE_STEPS if h >= lim)
+        um = self.st.get("chat_size")                        # 사용자가 끌어서 정한 단계 (창이 작으면 그보다 더 접힘)
+        order = [m for _, m in self.SIZE_STEPS]
+        if um in order:
+            return order[max(order.index(um), order.index(auto))]
+        return auto
+
+    def grip_start(self, e):
+        self._grip_y = e.y_root
+
+    def grip_move(self, e):
+        dy = e.y_root - getattr(self, "_grip_y", e.y_root)
+        step = self.px(45)
+        if abs(dy) < step:
+            return
+        self._grip_y = e.y_root
+        order = [m for _, m in self.SIZE_STEPS]           # big → small → nolist → chat (채팅창이 점점 커짐)
+        cur = order.index(self.size_mode) if self.size_mode in order else 0
+        nxt = min(len(order) - 1, cur + 1) if dy < 0 else max(0, cur - 1)
+        self.set_user_mode(order[nxt])
+
+    def set_user_mode(self, m):
+        if m is None:
+            self.st.pop("chat_size", None)
+        else:
+            self.st["chat_size"] = m
+        write_json(SETTINGS, self.st)
+        self.apply_size(self.size_for_height())
 
     def on_resize(self, e=None):
         if e is not None and e.widget is not self.root:
@@ -828,6 +872,11 @@ class App:
             self.l_chat.pack_forget()
         elif not self.l_chat.winfo_ismapped():
             self.l_chat.pack(side="bottom", fill="x", padx=self.px(12), pady=(0, self.px(6)), before=self.inp_fr)
+        g_ = getattr(self, "grip", None)
+        if g_ is not None:
+            g_.pack_forget()
+            if not getattr(self, "mini", False):
+                g_.pack(fill="x", padx=self.px(10), before=self.chat_fr)
         self._last_draw = None
         self._act_key = None
         self.redraw(force=True)
@@ -959,11 +1008,14 @@ class App:
         msgs = self.__dict__.setdefault("_msgs", [])
         mt = f"msg{len(msgs)}"
         msgs.append(f"{name}: {text}" if name else text)
+        self.__dict__.setdefault("_msgmeta", []).append((name, text, kind) if name and not mine else None)
         if kind in ("sys", "priv") or not name:
             t.insert("end", text + "\n", ("sysc" if kind == "sys" else "privl", mt))
             self._last_spk = None
         elif mine:
             pre = {"mafia": "[마피아] ", "dead": "[유령] "}.get(kind, "")
+            if re_ and len(re_) >= 2:
+                t.insert("end", f"↩ {re_[0]}: {re_[1]}\n", ("mine", "reply"))
             t.insert("end", pre + text, ("mine", "minebg", mt))
             t.insert("end", "\n", ("mine",))
             self._last_spk = (name, kind, True)
@@ -1027,6 +1079,38 @@ class App:
         self.b_jump.place_forget()
         self.root.after(80, self.update_jump)
 
+    # ------------------------------------------------ ↩ 답장
+    def reply_menu(self, e):
+        idx = self.txt.index(f"@{e.x},{e.y}")
+        mt = next((tg for tg in self.txt.tag_names(idx) if tg.startswith("msg")), None)
+        meta = getattr(self, "_msgmeta", [])
+        try:
+            m = meta[int(mt[3:])] if mt else None
+        except (ValueError, IndexError):
+            m = None
+        if not m or not self.chat_mode()[0]:
+            return "break"
+        menu = self.tk.Menu(self.root, tearoff=0, font=self.f(10))
+        menu.add_command(label=f"↩ {m[0]}에게 답장", command=lambda: self.set_reply(m[:2]))
+        try:
+            menu.tk_popup(e.x_root, e.y_root)
+        finally:
+            menu.grab_release()
+        return "break"
+
+    def set_reply(self, m):
+        self.reply_to = tuple(m) if m else None
+        bar = getattr(self, "reply_bar", None)
+        if bar is None or not bar.winfo_exists():
+            return
+        if m:
+            q = m[1] if len(m[1]) <= 20 else m[1][:20] + "…"
+            self.l_reply.configure(text=f"↩ {m[0]}에게 답장 중: {q}")
+            bar.pack(side="bottom", fill="x", padx=self.px(10), after=self.inp_fr)
+            self.focus_chat()
+        else:
+            bar.pack_forget()
+
     def chat_mode(self):
         """→ (입력 가능?, 안내 문구)"""
         v = self.view
@@ -1075,8 +1159,10 @@ class App:
         if not text:
             return
         self.e_chat.delete(0, "end")
+        rt = getattr(self, "reply_to", None)
+        self.set_reply(None)
         if self.view and self.lobby and self.lobby.get("started"):
-            self.do_act("say", text=text)
+            self.do_act("say", target=list(rt) if rt else None, text=text)
         else:   # 대기실 채팅
             self.net.send(dict(t="lchat", id=self.me, nick=self.nick, x=text[:200]))
             self.add_line("say", text, self.nick, True)

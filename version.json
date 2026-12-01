@@ -1,11 +1,11 @@
 {
- "version": 28,
- "note": "🗕 간소화 모드 + 같은 방 전적 보기 + 채팅 ↓ 버튼 + 이름 없는 말 받기 + 난이도 1~7 + 초시계 안정화",
+ "version": 29,
+ "note": "↩ 답장 기능 + 채팅창 크기 조절 막대",
  "files": {
-  "mafia.py": "c96408c4b1a94da8883a4174fbc52a2921ecedabfe227ea998f921e168f63370",
-  "mafia_core.py": "339756b7ec569c599a67b5d6969d6cd6fa8131e1e06a8dcbec06586f94286ab5",
+  "mafia.py": "0c72223233d7a7434312b4ac9953a49e5cee91f7099dd0b3872fc58507f2e250",
+  "mafia_core.py": "ef95fc875aceb4232f3bcfcd63272fc423788300fc4925df4df612a001c764e1",
   "desk.py": "3eb41f4fd81b7347d293a6510eee7739f1c276e1e5a3995cc071b0d0a77ad44b",
   "launcher.py": "15435bfff37e642829c67a8b2482b04b2d375d8240eaa7489ff8de4efeb4cd37",
-  "안내.txt": "4eb5a336fc05eab1b8854a6da6f2c7ec1a1b645cd819ee0583abc3e8ed4eab79"
+  "안내.txt": "c335c60a10a843330ac3fec85000b2244a0fc73d696500a5a47dffded8afd78a"
  }
 }

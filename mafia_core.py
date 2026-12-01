@@ -1597,6 +1597,10 @@ class Game:
         """kind: sys|say|mafia|dead. scope: all|mafia|dead|to:<pid>"""
         self.seq += 1
         self.chat.append(dict(s=self.seq, k=kind, w=who, n=self.name(who) if who else "", x=text, sc=scope))
+        pr_ = getattr(self, "_pending_re", None)
+        if pr_ and who == pr_[0] and kind != "sys":
+            self.chat[-1]["re"] = pr_[1]
+            self._pending_re = None
         if kind == "say" and scope == "all":
             self._last_say = self.now
         if len(self.chat) > 400:
@@ -2768,12 +2772,21 @@ class Game:
             return True
         return False
 
-    def say(self, pid, text):
-        """채팅. 밤에는 마피아(접선한 스파이 포함)만, 죽은 사람은 죽은 사람끼리."""
+    def say(self, pid, text, re_=None):
+        """채팅. 밤에는 마피아(접선한 스파이 포함)만, 죽은 사람은 죽은 사람끼리.
+        re_: [이름, 그 사람 말] → ↩ 답장 (그 사람이 AI 면 그 AI 가 받음)."""
         p = self.players.get(pid)
         text = (text or "").strip()[:200]
         if not p or not text:
             return False
+        self._pending_re = None
+        if isinstance(re_, (list, tuple)) and len(re_) >= 2 and str(re_[0]) in {q.name for q in self.players.values()}:
+            q_ = re.sub(r"\s+", " ", str(re_[1])).strip()
+            self._pending_re = (pid, [str(re_[0]), q_[:22] + ("…" if len(q_) > 22 else "")])
+            t_ = next((q.id for q in self.players.values() if q.name == re_[0]), None)
+            if t_ in self.brains and t_ != pid:
+                self.__dict__.setdefault("_force_to", {})[pid] = (t_, self.now)
+                self.pair[pid] = (t_, self.now)
         if self.phase == "end":
             self.post("say", text, pid, "all")
             return True
@@ -2966,6 +2979,10 @@ class Game:
         who = [t for t in named if t in self.brains and self.players[t].alive]
         if not who and any(not self.players[t].ai for t in named):
             return                                        # 사람이 사람에게 한 말 → AI 는 끼어들지 않음
+        ft = getattr(self, "_force_to", {}).pop(pid, None)
+        if not who and not named and ft and self.now - ft[1] < 25 and ft[0] in self.brains \
+                and self.players[ft[0]].alive and ft[0] not in self.jailed:
+            who = [ft[0]]                                 # ↩ 답장으로 고른 AI
         if not who and not named and not re.search(r"다들|여러분|모두|얘들아|너네", text):
             t, sc = self._implicit_to(pid)               # 이름 안 불러도 흐름상 누구한테 한 말인지
             ask = "?" in text or CHALLENGE_RE.search(text) or len(text) <= 14
@@ -3544,7 +3561,8 @@ class Game:
                 continue                                      # 자기소개 진행 멘트는 대화 맥락에서 뺌
             if m["sc"] == "all" or (m["sc"] == "mafia" and pid in mids) or (m["sc"] == "dead" and not p.alive):
                 tag = "[마피아채팅] " if m["sc"] == "mafia" else ""
-                recent.append(f"{tag}{m['n'] or '[사회자]'}: {m['x']}")
+                rp = f"(↩ {m['re'][0]}의 '{m['re'][1]}'에 대한 답장) " if m.get("re") else ""
+                recent.append(f"{tag}{m['n'] or '[사회자]'}: {rp}{m['x']}")
         b = self.brains.get(pid)
         sus_ids = [t for t in sorted(b.others(), key=b.score, reverse=True) if self.fair(t)][:2] if b else []
         sus = [self.name(t) for t in sus_ids]
