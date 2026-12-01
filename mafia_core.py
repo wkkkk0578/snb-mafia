@@ -508,6 +508,10 @@ EVID_B = dict(voted_town="{w} {v}한테 투표했는데 {v} {r}였잖아", accus
               bandwagon="남이 몰면 따라가기만 하고", voted_mafia="마피아였던 {v}한테 투표했었어",
               accused_mafia="마피아였던 {v} 제일 먼저 의심했었고")
 EVID_J["exposed"] = "공지로 {r} 확정 났잖아요"
+EVID_J["info_acc"] = "{r}였던 {v}님이 죽기 전에 이 사람 의심하고 있었어요"
+EVID_B["info_acc"] = "{r}였던 {v}가 죽기 전에 얘 의심하고 있었어"
+EVID_J["police_said"] = "진짜 경찰이었던 {v}님이 이 사람 마피아라고 했잖아요"
+EVID_B["police_said"] = "진짜 경찰이었던 {v}가 얘 마피아라고 했잖아"
 EVID_B["exposed"] = "공지로 {r} 확정 떴잖아"
 TOWNISH = ("voted_mafia", "accused_mafia")
 # 사람이 말을 끊어 보낼 때 '아직 안 끝난 말' 같은 끝
@@ -561,6 +565,10 @@ GENERIC_CASE_B.update({
                      "혼자는 안 가. {t}도 한번 봐봐"],
     "dismiss": ["{x} 말은 이제 안 들을래", "마피아가 찍는 사람이면 오히려 시민이겠지", "{x} 물귀신 작전이네 ㅋㅋ"],
 })
+GENERIC_CASE["ans_case"] = ["{x}님이요. {r}", "전 {x}님이라고 봐요. {r}"]
+GENERIC_CASE_B["ans_case"] = ["{x}. {r}", "난 {x}라고 봐. {r}"]
+GENERIC_CASE["demand"] = ["{x}님, 이거 해명해 보세요. {r}", "{x}님 할 말 있어요? {r}"]
+GENERIC_CASE_B["demand"] = ["{x}, 이거 해명해 봐. {r}", "{x} 할 말 있어? {r}"]
 GENERIC_CASE["news"] = ["{r}"]
 GENERIC_CASE_B["news"] = ["{r}"]
 GENERIC_CASE["endgame"] = ["이제 진짜 정해야 돼요. 전 {x}님 찍을게요. {r}", "마피아는 {x}님이에요. {r}", "{x}님이에요. 확실해요. {r}"]
@@ -823,6 +831,8 @@ for _k in list(TEMPER_J):
         _t, _lv = _k[3:-1], int(_k[-1])
         INTENT_DESC[_k] = "{x}이(가) 나를 긁음(\"{q}\"). " + TEMPER_DESC[_t] + " — " + LEVEL_DESC[_lv]
 INTENT_DESC.update({
+    "ans_case": "방금 받은 질문에 대답하면서 결론을 분명히: {x}이(가) 마피아라고, 근거와 함께. 근거: {r}",
+    "demand": "결정적 순간. 가장 의심되는 {x}에게 근거를 들이밀며 해명을 요구하기. 근거: {r}",
     "news": "방금 사회자 공지({q})에 바로 반응해서, 그 공지로 알게 된 사실로 마피아 후보를 좁히기. 다른 얘기 말고 공지 내용에 집중. 추리(이 사실만 근거로): {r}",
     "endgame": "결정적 순간(오늘 틀리면 짐). {x}이(가) 마피아라고 결론 내리고 근거와 함께 '오늘 {x} 찍는다'고 분명히 말하기. 근거: {r}",
     "count_case": "남은 인원과 마피아 편 수를 계산해서 오늘 투표가 얼마나 중요한지 말하기. 계산(이 숫자만): {r}",
@@ -946,24 +956,24 @@ LIMITS = dict(react=8, short_ask=12, why=8, nudge=16, quiet=16, agree=16, ask=18
               fu_bridge=20, fu_agree=18, fu_disagree=20, fu_ack=8, chime_q=16, claim_mafia=30, claim_clear=30, counter=30, defend=40, last_defense=96)
 for _k in TEMPER_INTENTS:
     LIMITS[_k] = {"1": 18, "2": 26, "3": 52}.get(_k[-1], 20)
-LIMITS.update(news=80, endgame=70, count_case=60, expose_pile=40, exposed_self=24, dismiss=26)
+LIMITS.update(ans_case=70, demand=60, news=80, endgame=70, count_case=60, expose_pile=40, exposed_self=24, dismiss=26)
 LIMITS.update(chat=32, accuse=34, accuse_reason=44, agree=24, doubt=32, change_mind=40, ans_plain=18, ans_reason=48,
               ans_vague=20, ans_deflect=28, ask_who=24, ask_vote=32, ask_about=30, ask_claim=30, fu_agree=30,
               fu_disagree=34, fu_share=26, fu_narrow=26, fu_challenge=28, ans_hold=30, ans_about_yes=30, ans_about_no=30,
               ans_vote=34, press=24, dead=26, reason_case=60, summarize=70, propose_vote=66, rebut=50, hypo=56,
               fact_check=34, accept=22)
-FREE_OK = ("news", "endgame", "chat", "accuse", "accuse_reason", "agree", "doubt", "change_mind", "press", "reply", "defend", "rebut",
+FREE_OK = ("ans_case", "demand", "news", "endgame", "chat", "accuse", "accuse_reason", "agree", "doubt", "change_mind", "press", "reply", "defend", "rebut",
            "reason_case", "summarize", "propose_vote", "hypo", "fact_check", "count_case", "ask", "ask_who", "ask_vote",
            "ask_about", "ask_claim", "dismiss", "expose_pile") + FOLLOW_INTENTS + ANSWER_INTENTS + (
            "ans_clear", "ans_hold", "ans_concede", "ans_stuck", "ans_about_yes", "ans_about_no", "ans_vote",
            "ans_claim_yes", "ans_claim_no")
-MUST_SAY = ("reply", "defend", "rebut", "fact_check", "endgame", "news") + ANSWER_INTENTS
+MUST_SAY = ("reply", "defend", "rebut", "fact_check", "endgame", "news", "demand", "ans_case") + ANSWER_INTENTS
 HALF_BIG = ("accuse", "accuse_reason", "doubt", "change_mind", "fu_challenge", "fu_challenge_v", "fu_press", "fu_narrow",
-            "ask_claim", "reply", "endgame", "news") + ("reason_case", "summarize", "propose_vote", "rebut", "hypo", "fact_check", "count_case")
+            "ask_claim", "reply", "endgame", "news", "demand", "ans_case") + ("reason_case", "summarize", "propose_vote", "rebut", "hypo", "fact_check", "count_case")
 HAIKU_KEEP = ("react", "agree", "quiet", "nudge", "self_intro", "intro_react", "end_react", "ghost", "dead", "short_ask",
               "why", "fu_ack", "chime_q", "exposed_self", "dismiss", "expose_pile")
 FACT_OK = ("news", "dead", "ghost", "hypo", "defend", "last_defense", "end_react")
-LONG_INTENTS = ("defend", "last_defense", "reason_case", "summarize", "rebut", "hypo", "count_case", "endgame", "news")   # 길면 두 마디로 끊어 보냄
+LONG_INTENTS = ("defend", "last_defense", "reason_case", "summarize", "rebut", "hypo", "count_case", "endgame", "news", "ans_case")   # 길면 두 마디로 끊어 보냄
 CASE_INTENTS = ("reason_case", "summarize", "propose_vote", "rebut", "hypo", "fact_check", "count_case")
 ACCUSE_LIKE = ("accuse", "accuse_reason", "agree", "press", "reason_case", "propose_vote", "change_mind",
                "fu_agree", "fu_agree_c", "fu_press", "fu_challenge", "ask_about", "fu_narrow", "ans_about_yes", "ans_reason")
@@ -1143,7 +1153,7 @@ TIMES = dict(intro=8, selfintro=90, night=30, morning=7, day=100, vote=25, defen
 FAST = dict(intro=3, selfintro=12, night=8, morning=4, day=20, vote=10, defense=6, judge=5, verdict=4)   # 살아있는 사람이 없을 때
 MAX_LEN = 32          # AI 한 마디 최대 글자 수
 DIRECT = ("reply", "defend", "last_defense", "counter", "claim_mafia", "claim_clear", "self_intro")   # 먼저 내보낼 말
-DIRECT = DIRECT + ("news", "tp_snap1", "tp_snap2", "tp_snap3", "tp_calm1", "tp_calm2", "tp_calm3", "tp_laugh1", "tp_laugh2",
+DIRECT = DIRECT + ("news", "ans_case", "tp_snap1", "tp_snap2", "tp_snap3", "tp_calm1", "tp_calm2", "tp_calm3", "tp_laugh1", "tp_laugh2",
                    "tp_laugh3", "tp_hurt1", "tp_hurt2", "tp_hurt3", "tp_cold2", "tp_cold3", "tp_counter1",
                    "tp_counter2", "tp_counter3", "tp_fluster1", "tp_fluster2", "tp_fluster3", "rebut", "fact_check") + FOLLOW_INTENTS + ANSWER_INTENTS + ("ans_clear", "ans_hold", "ans_concede", "ans_stuck", "ans_about_yes", "ans_about_no", "ans_vote", "ans_claim_yes", "ans_claim_no")
 
@@ -2795,6 +2805,22 @@ class Game:
                     intent, fb, y = "ans_vague", None, None     # 대답은 하되 그 사람 얘기는 뺌
                 else:
                     return                                     # 확정·사망자 몰이는 아예 안 함
+        b_ = self.brains.get(pid)
+        if scope == "all" and b_ and self.phase in ("day", "vote") and self.critical() and not b_.mafia_side:
+            top = b_.top()
+            strong = top is not None and self.fair(top) and b_.ev_weight(top) >= 2.5
+            tg_ = y if y is not None else x
+            if strong and intent in ("rebut", "fu_disagree", "fu_challenge", "fu_challenge_v", "doubt") and tg_ == top:
+                return                                          # 근거 확실한 용의자는 감싸지 않음
+            if strong and intent in ("ans_vague", "ans_askback", "ans_deflect", "quiet", "ans_plain", "nudge", "ask_who",
+                                     "ask_about", "short_ask") or (strong and intent == "reply" and not CHALLENGE_RE.search(q or "")):
+                if intent == "ask_who" and x == top:
+                    intent, fb, y, r_ = "demand", None, None, b_.case_text(top, 1) or "다들 그쪽 보고 있어요"   # 용의자에겐 해명 요구
+                else:
+                    r0 = b_.case_text(top, 2)
+                    if r0:
+                        conv = "ans_case" if (intent.startswith("ans_") or intent == "reply") else "reason_case"
+                        intent, fb, x, y, r_ = conv, None, top, None, r0   # 모호한 말 대신 결론 + 근거 (대답이면 바로)
         if (scope == "all" and self.phase in ("morning", "day", "vote", "defense", "judge") and self.public_mafia(pid) and p.alive
                 and intent not in ("exposed_self", "vote", "judge_yes", "judge_no") and not intent.startswith("ev_")):
             k = (self.day, pid)
@@ -2838,7 +2864,7 @@ class Game:
             free = self.free_talk and scope == "all" and intent in FREE_OK and self.phase in ("day", "vote", "defense", "judge")
             if free:
                 req["free"], req["hint"] = True, req["intent_desc"]
-                req["must"] = intent in ("news", "endgame", "fact_check", "expose_pile")   # 공지·결정적 순간은 방향 고정
+                req["must"] = intent in ("news", "endgame", "fact_check", "expose_pile", "demand") or (intent == "reason_case" and self.critical())   # 공지·결정적 순간은 방향 고정
             done = {"v": False}
             self.llm_busy += 1
             big = req["big"]
@@ -2866,7 +2892,7 @@ class Game:
                 else:
                     said = clean_line(line, p.name, lim) if line is not None else ""
                 why = "claude" if said else ("timeout/error" if line is None else
-                                             ("filtered:" + (clean_line.why or "pass")))
+                                             ("filtered:" + (clean_line.why or ("empty" if not raw else "pass"))))
                 if said and intent not in ("claim_mafia", "claim_clear", "counter", "last_defense", "ghost") \
                         and SELF_ROLE_RE.search(said) and not re.search(r"시민(이|예|입|임|야)", said):
                     said, why = "", "role-leak"               # 시키지 않았는데 자기 직업을 흘림
@@ -2897,7 +2923,9 @@ class Game:
                 self.ai_log.append(dict(t=round(self.now, 1), day=day, ph=phase, who=p.name, intent=intent,
                                         src=why, x=(said or text).replace("\n", " / "), big=bool(big),
                                         model=("sonnet" if "sonnet" in (req.get("_m") or "") else "haiku") if req.get("_m") else None,
-                                        ms=req.get("_ms"), raw_len=len(raw), cut=bool(said) and len(norm(said)) < len(norm(raw)) - 2))
+                                        ms=req.get("_ms"), raw_len=len(raw), cut=bool(said) and len(norm(said)) < len(norm(raw)) - 2,
+                                        stop=req.get("_stop"), out=req.get("_out"),
+                                        raw=req.get("_raw") if not said else None))
                 self.use_log(req, why)
                 if free and not said and why == "filtered:pass" and intent not in MUST_SAY and not self.critical():
                     return                                      # 할 말 없다고 하면 굳이 기본 대사로 채우지 않음
@@ -3274,8 +3302,9 @@ class Brain:
                 s += 1.5
             return s
         s = self.sus.get(t, 0) + g.heat[t] * (0.15 + self.trust * 0.25) + self.rng.uniform(0, 1.0 * self.noise)
-        if g.diff == "상" or self.style["skill"] >= 4:
-            s += self.ev_weight(t) * (.35 if g.diff == "상" else .2)   # 공개 기록 근거를 점수에 반영
+        if self.style["skill"] >= 2:                            # 공개 기록 근거를 점수에 반영 (결정적 순간엔 더 크게)
+            f = .55 if g.critical() else (.35 if (g.diff == "상" or self.style["skill"] >= 4) else .2)
+            s += self.ev_weight(t) * f
         r = self.truth.get(t)
         if r in MAFIA_TEAM:
             s += 100
@@ -3751,7 +3780,12 @@ class Brain:
         for p in g.players.values():
             if not p.alive and getattr(p, "_cause", "") == "mafia" and getattr(p, "_died", None) == yday \
                     and any(d == yday and k == "acc" and a == p.id and x == t for d, k, a, x, _ in g.talk_log):
-                out.append((2.6, "victim_acc", p.id, yday))
+                if p.revealed and p.role in ("경찰", "기자", "영매"):
+                    out.append((4.6, "info_acc", p.id, yday))    # 정보 직업이 죽기 전에 의심한 사람
+                else:
+                    out.append((2.6, "victim_acc", p.id, yday))
+            elif not p.alive and p.revealed and p.role == "경찰" and any(c[1] == p.id and c[2] == t and c[3] == "mafia" for c in g.claims):
+                out.append((5.5, "police_said", p.id, getattr(p, "_died", yday)))   # 진짜 경찰로 밝혀진 사람이 마피아라 함
         if len(g.accused_today.get(t, ())) >= 3:
             out.append((1.4, "push", None, g.day))
         spoke = sum(1 for m in g.chat if m["w"] == t and m["s"] > g.day_seq and m["k"] == "say")
@@ -3792,7 +3826,18 @@ class Brain:
         txt = R[k].format(v=g.name(v) if v else "", r=r, w=w)
         if r and has_batchim(r):
             txt = txt.replace(r + "였", r + "이었")
-        return fix_josa(txt, [g.name(v)] if v else [])
+        txt = fix_josa(txt, [g.name(v)] if v else [])
+        return self.me_word(txt)
+
+    def me_word(self, txt):
+        """내 이름이 들어간 근거 문장 → '저/나' 로 ('어제 다은님 찍은 게' → '어제 저 찍은 게')."""
+        me = self.g.name(self.id)
+        ban = self.g.speech(self.id) == "ban"
+        for a_, b_ in ((me + "님한테", "저한테"), (me + "님을", "저를"), (me + "님이", "제가"), (me + "님", "저"),
+                       (me + "한테", "나한테"), (me + "를", "나를"), (me + "을", "나를"), (me + "가", "내가"), (me + "이", "내가")):
+            if a_ in txt:
+                txt = txt.replace(a_, b_ if not ban or not b_.startswith("저") else b_.replace("저", "나"))
+        return txt
 
     def case_text(self, t, n=2, townish=False, record=True):
         evs = self.evidence(t, n, townish)
@@ -3904,7 +3949,7 @@ class Brain:
         sk = self.style["skill"]
         votes = [x for d, v, x in g.vote_log if v == t and d == g.day - 1 and x]
         if sk >= 3 and votes:
-            return fix_josa(R["vote"].format(v=g.name(votes[-1])), [g.name(votes[-1])])
+            return self.me_word(fix_josa(R["vote"].format(v=g.name(votes[-1])), [g.name(votes[-1])]))
         if sk >= 3 and any(cl[0] == t for cl in g.claims):
             return R["claim"]
         if sk >= 2:
@@ -4560,6 +4605,12 @@ RULES = ("[게임 규칙] 사내 동료들과 하는 온라인 마피아 게임.
          "낮에 토론 → 투표 → 최다 득표자 최후 변론 → 찬반 투표로 처형. 마피아 팀이 나머지 이상이면 마피아 승, 마피아 전멸이면 시민 승.")
 
 
+FMT_CHAT = ('형식: JSON 한 줄만, 설명·생각 과정 없이. 반드시 say 부터: '
+            '{"say":"대사","suspect":"제일 의심하는 사람 이름 또는 없음","vote":"지금 투표하면 누구(이름/기권/미정)",'
+            '"memo":"속마음 20자 이내"}')
+SAY_PREFIX = '{"say":"'
+
+
 def make_claude_stylist(api_key, model="claude-haiku-5-5", model_big=None):
     """AI 대사를 Claude 로 만든다 (페르소나 말투 + 게임 상황 반영). 실패하면 기본 문장.
     stylist.status 에 마지막 상태(ok/오류)를 남겨 방장 화면에 알릴 수 있다."""
@@ -4679,12 +4730,9 @@ def make_claude_stylist(api_key, model="claude-haiku-5-5", model_big=None):
                          + (f"⚠ 이번 말은 반드시 이 내용으로 (말투만 내 식대로): {req.get('hint', '')}\n" if req.get("must") else
                             f"(참고만 — 규칙 엔진이 떠올린 할 말: {req.get('hint', '')})\n") +
                          ""
-                         '형식: {"say":"대사","suspect":"지금 제일 의심하는 사람 이름 또는 없음",'
-                         '"vote":"지금 투표하면 누구(이름/기권/미정)","memo":"왜 그렇게 생각하는지 속마음 한 줄"}')
+                         + FMT_CHAT)
         else:
-            lines.append(f"\n지금 {where}에 할 말: {req['intent_desc']}  (길이: {req.get('length', '짧게')})\n"
-                         '형식: {"say":"대사","suspect":"지금 제일 의심하는 사람 이름 또는 없음",'
-                         '"vote":"지금 투표하면 누구(이름/기권/미정)","memo":"왜 그렇게 생각하는지 속마음 한 줄"}')
+            lines.append(f"\n지금 {where}에 할 말: {req['intent_desc']}  (길이: {req.get('length', '짧게')})\n" + FMT_CHAT)
         return system, "\n".join(lines)
 
     def stylist(req, cb):
@@ -4694,8 +4742,11 @@ def make_claude_stylist(api_key, model="claude-haiku-5-5", model_big=None):
                     system, user = build(req)
                     use = model_big if (req.get("big") and model_big and not stylist.big_off) else model
                     req["_m"] = use
-                    body = json.dumps({"model": use, "max_tokens": 420 if (req.get("big") or req.get("free")) else 260, "system": system,
-                                       "messages": [{"role": "user", "content": user}]}).encode("utf-8")
+                    chat_fmt = req.get("fmt", "chat") == "chat"
+                    pre = SAY_PREFIX if (chat_fmt and not stylist.no_prefill) else ""   # 대사부터 쓰게 강제
+                    msgs = [{"role": "user", "content": user}] + ([{"role": "assistant", "content": pre}] if pre else [])
+                    body = json.dumps({"model": use, "max_tokens": 300 if chat_fmt else 220, "system": system,
+                                       "messages": msgs}).encode("utf-8")
                     rq = urllib.request.Request("https://api.anthropic.com/v1/messages", data=body, headers={
                         "x-api-key": api_key, "anthropic-version": "2023-06-01", "content-type": "application/json"})
                     t0 = time.time()
@@ -4705,8 +4756,20 @@ def make_claude_stylist(api_key, model="claude-haiku-5-5", model_big=None):
                     u = out.get("usage") or {}
                     req["_in"], req["_out"] = u.get("input_tokens", 0), u.get("output_tokens", 0)
                     stylist.status = "ok"
-                    cb("".join(b.get("text", "") for b in out.get("content", []) if b.get("type") == "text"))
+                    txt = pre + "".join(b.get("text", "") for b in out.get("content", []) if b.get("type") == "text")
+                    req["_stop"] = out.get("stop_reason", "")
+                    req["_raw"] = txt[:160]
+                    cb(txt)
                 except urllib.error.HTTPError as e:
+                    body_ = ""
+                    try:
+                        body_ = e.read().decode("utf-8", "ignore")
+                    except Exception:
+                        pass
+                    if e.code == 400 and pre and not stylist.no_prefill and re.search(r"prefill|assistant|final", body_, re.I):
+                        stylist.no_prefill = True                 # 이 모델은 미리 채우기를 못 씀 → 지시문만으로 다시
+                        threading.Thread(target=run, daemon=True).start()
+                        return
                     if e.code in (429, 503, 529):                 # 과부하 → 30초 동안 기본 대사 위주
                         stylist.cool_until = time.time() + 30
                     elif use != model and e.code in (400, 403, 404):
@@ -4724,6 +4787,7 @@ def make_claude_stylist(api_key, model="claude-haiku-5-5", model_big=None):
     stylist.cool_until = 0
     stylist.big_off = False
     stylist.big_reason = ""
+    stylist.no_prefill = False
     stylist.build = build
     return stylist
 
