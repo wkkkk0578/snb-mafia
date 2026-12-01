@@ -1,11 +1,11 @@
 {
- "version": 26,
- "note": "💣 폭탄 이벤트 + 랜덤 패널티 + 룰렛 + 감옥",
+ "version": 27,
+ "note": "🎴 카드 뽑기 + 새 직업 5종 + 🗳 투표 의향·설득 + 👻 유령 놀이 + 🏅 MVP",
  "files": {
-  "mafia.py": "d44d412fd5d7c71263751cbf5c9babf00bd9bb2b653d68f18012142e51d809d5",
-  "mafia_core.py": "1fda06ff42d058832854a270a99936de7ad3fc29e9af544e89e502d54d379bad",
-  "desk.py": "dd7b428d015c8fbbf8ef0e96e5320e872fd4e5daa4cff8e947d70b9046667ae9",
+  "mafia.py": "a2c9bb6e5c1484dbce07b98d8139baef2c93d508f91245d9c2bb5a42b23df1aa",
+  "mafia_core.py": "cca4763137fa4205c517445f41d7c68f5487d64865f39538d47fabeb4ba9e46d",
+  "desk.py": "1eb0cb89a5c2cd815f4fe7441574c2ac993f74febabeefe239d39a6be10e846f",
   "launcher.py": "15435bfff37e642829c67a8b2482b04b2d375d8240eaa7489ff8de4efeb4cd37",
-  "안내.txt": "e65f2c1ebd293f3f04086f42c8083b4858fa1db6fe97fdbb4b94d76c5c4e10ec"
+  "안내.txt": "2850ef3d09634dedd0b2dcb261c97d28bf342853d0649c6c5a3e9b886c856d2b"
  }
 }

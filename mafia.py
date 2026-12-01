@@ -21,7 +21,7 @@ sys.path.insert(0, HERE)
 import mafia_core as core  # noqa: E402
 import desk as deskmod  # noqa: E402
 
-VERSION = "2.8"
+VERSION = "2.9"
 # 설정(닉네임·고유 ID·창 위치)은 PC마다 따로 — 게임 폴더를 압축해 나눠줘도 ID가 겹치지 않게
 APPDIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SnBMafia")
 SETTINGS = os.path.join(APPDIR, "settings.json")
@@ -259,6 +259,12 @@ class Host:
             g.bomb_pass(pid, target)
         elif kind == "spin":
             g.spin(pid)
+        elif kind == "gpred":
+            g.ghost_predict(pid, target)
+        elif kind == "frag":
+            g.take_frag(pid, target)
+        elif kind == "whisper":
+            g.whisper(pid, target, text)
 
     def waiting(self):
         """준비 안 한 사람 (방장 제외)."""
@@ -425,6 +431,10 @@ class App:
             self.root.bind_all(f"<KeyRelease-{k}>", lambda e, d=d: self.key_walk(d, False, e))
         self.root.bind_all("<KeyPress-Up>", lambda e: self.key_jump())
         self.root.bind_all("<KeyPress-Down>", lambda e: self.key_down())
+        self.root.bind_all("<KeyRelease-Up>", lambda e: self.desk.ghost_key("up", False))
+        self.root.bind_all("<KeyRelease-Down>", lambda e: self.desk.ghost_key("down", False))
+        self.desk.frag_cb = lambda fid: self.do_act("frag", fid)
+        self.wmode = None                                 # 👻 속삭임 고르는 중: "sus" / "safe"
         self.build_start()
         self.root.after(200, self.loop)
         self.new_build = None
@@ -963,7 +973,8 @@ class App:
     def my_stats(self):
         if not hasattr(self, "_stats"):
             self._stats = read_json(STATS, {}) or {}
-            for k, v in dict(games=0, wins=0, streak=0, best=0, by_diff={}, recent=[], gids=[]).items():
+            for k, v in dict(games=0, wins=0, streak=0, best=0, by_diff={}, recent=[], gids=[],
+                             vhit=0, vtot=0, mvp={}, gpts=0).items():
                 self._stats.setdefault(k, v)
         return self._stats
 
@@ -978,7 +989,8 @@ class App:
         wr = f"{w * 100 / g:.0f}%" if g else "-"
         bd = " · ".join(f"{d} {v[1]}/{v[0]}" for d, v in s["by_diff"].items() if v[0])
         rec = "".join("○" if r else "●" for r in s["recent"][-10:])
-        return (f"🧤 {t['name']} — {g}판 {w}승 승률 {wr}" + (f" · 연승 {s['streak']} (최고 {s['best']})" if g else "")
+        va = f" · 🎯 투표 정확도 {s['vhit'] * 100 // s['vtot']}%" if s.get("vtot") else ""
+        return (f"🧤 {t['name']} — {g}판 {w}승 승률 {wr}" + (f" · 연승 {s['streak']} (최고 {s['best']})" if g else "") + va
                 + (f"\n   난이도별 승/판: {bd}" if bd else "") + (f"\n   최근: {rec}  (○승 ●패)" if rec else "")
                 + f"\n   {core.next_tier_hint(g, w)}")
 
@@ -998,7 +1010,10 @@ class App:
         if not gid or gid in s["gids"] or not v.get("winner") or not role:
             return
         team = "마피아" if role in core.MAFIA_TEAM else "시민"
-        win = v["winner"] == team
+        if role == "월급루팡":
+            win = self.me in (v.get("jwin") or [])
+        else:
+            win = v["winner"] == team
         before = core.tier_of(s["games"], s["wins"])
         s["games"] += 1
         s["wins"] += win
@@ -1009,6 +1024,13 @@ class App:
         bd[0] += 1
         bd[1] += win
         s["recent"] = (s["recent"] + [bool(win)])[-30:]
+        if team == "시민" and role != "월급루팡":             # 투표 정확도는 시민 팀일 때만 (마피아는 일부러 시민을 찍으니까)
+            vh, vt = (me.get("vacc") or [0, 0])[:2]
+            s["vhit"] += vh
+            s["vtot"] += vt
+        for ti in me.get("mvp") or []:
+            s["mvp"][ti] = s["mvp"].get(ti, 0) + 1
+        s["gpts"] += me.get("gpts", 0)
         s["gids"] = (s["gids"] + [gid])[-50:]
         write_json(STATS, s)
         after = core.tier_of(s["games"], s["wins"])
@@ -1153,6 +1175,12 @@ class App:
             self.prev_phase, self.prev_alive = v.get("phase"), {p["id"]: p["a"] for p in v["players"]}
             self._ev_seen = max([e["id"] for e in v.get("ev", [])] + [0])   # 새 판: 지난 연출은 건너뜀
         first = self.last_seq == 0
+        if fresh and v.get("me") and v.get("phase") not in ("end", None) and v.get("day", 0) <= 1:
+            try:
+                self.card_draw(v["me"], len(v.get("players", [])))
+            except Exception:
+                import traceback
+                traceback.print_exc()
         self.view, self.view_at = v, now
         self.ncol = {p["n"]: p["c"] for p in v.get("players", []) if p.get("c")}
         self.ntier = {p["n"]: p.get("tier") for p in v.get("players", [])}
@@ -1164,7 +1192,7 @@ class App:
                 k = c["k"]
                 if k == "sys":
                     self.add_line("priv" if c.get("p") else "sys", c["x"])
-                    if not first and not c.get("p"):
+                    if not first and (not c.get("p") or c["x"].startswith("⚖ 당신의 한 표")):
                         try:
                             self.sys_fx(c["x"], v)
                         except Exception:
@@ -1225,10 +1253,10 @@ class App:
         me = (v or {}).get("me")
         if me:
             icon = core.ROLE_ICON.get(me["role"], "")
-            team = "마피아 팀" if me["team"] == "mafia" else "시민 팀"
+            team = {"mafia": "마피아 팀", "jester": "중립 · 혼자 승리"}.get(me["team"], "시민 팀")
             dead = "  ·  💀 사망 (관전 중)" if not me["alive"] else ""
             self.l_role.configure(text=f"{icon} 내 직업: {me['role']}   ({team}){dead}",
-                                  fg=RED if me["team"] == "mafia" else TXT)
+                                  fg=RED if me["team"] == "mafia" else ("#8e44ad" if me["team"] == "jester" else TXT))
             self.l_desc.configure(text=me["desc"])
         elif v:
             self.l_role.configure(text="👀 관전 중", fg=TXT)
@@ -1304,20 +1332,22 @@ class App:
         p.attributes("-topmost", True)
         p.configure(bg=LINE)
         mafia = core.ROLE_INFO[role][0] == "mafia"
+        jst = core.ROLE_INFO[role][0] == "jester"
         body = tk.Frame(p, bg=PANEL)
         body.pack(fill="both", expand=True, padx=1, pady=1)
         head = tk.Frame(body, bg="#fde2e4" if mafia else "#e6eefc")
         head.pack(fill="x")
         tk.Label(head, text=f"{core.ROLE_ICON.get(role, '')} {role}", bg=head["bg"], fg=RED if mafia else "#2457c5",
                  font=self.f(14, True)).pack(side="left", padx=self.px(12), pady=self.px(8))
-        tk.Label(head, text="마피아 팀" if mafia else "시민 팀", bg=head["bg"], fg=RED if mafia else "#2457c5",
+        tk.Label(head, text="마피아 팀" if mafia else ("중립 · 혼자 승리" if jst else "시민 팀"), bg=head["bg"],
+                 fg=RED if mafia else ("#8e44ad" if jst else "#2457c5"),
                  font=self.f(9, True)).pack(side="right", padx=self.px(12))
         tk.Label(body, text=core.ROLE_INFO[role][1], bg=PANEL, fg=TXT, font=self.f(10), justify="left",
                  anchor="w", wraplength=self.px(300)).pack(fill="x", padx=self.px(12), pady=(self.px(8), self.px(4)))
         for t in core.ROLE_TRAITS.get(role, []):
             tk.Label(body, text="•  " + t, bg=PANEL, fg=SUB, font=self.f(9), anchor="w").pack(fill="x", padx=self.px(14))
         need = core.OPTIONAL.get(role)
-        foot = core.WIN_TEXT["mafia" if mafia else "town"] + (f"  ·  {need}인부터 등장" if need else "  ·  항상 등장")
+        foot = core.WIN_TEXT["mafia" if mafia else ("jester" if jst else "town")] + (f"  ·  {need}인부터 등장" if need else "  ·  항상 등장")
         tk.Label(body, text=foot, bg=PANEL, fg="#a0a6b4", font=self.f(8), anchor="w").pack(
             fill="x", padx=self.px(12), pady=(self.px(6), self.px(10)))
         p.update_idletasks()
@@ -1448,6 +1478,12 @@ class App:
                 name += "·AI"
             cv.create_text(cx, cy + R + self.px(8 if small else 11), text=name[:9], font=self.f(8 if small else 9, True),
                            fill=TXT if alive else "#9aa0ac")
+            ln = p.get("lean") or ""
+            if ln and alive:                                     # 🗳 AI 투표 의향 (→노예 / 고민 중)
+                has_sub = not small and (p.get("host") or p.get("r") or p.get("tag"))
+                lc = "#c2410c" if ln.startswith("→") else ("#2f9e44" if ln == "투표 완료" else SUB)
+                cv.create_text(cx, cy + R + self.px(19 if small else (38 if has_sub else 25)), text=ln[:8],
+                               font=self.f(7 if small else 8, True), fill=lc)
             if small:
                 if p.get("v"):
                     cv.create_oval(cx + R - self.px(4), cy - R - self.px(3), cx + R + self.px(10), cy - R + self.px(11),
@@ -1503,7 +1539,8 @@ class App:
                 elif p.get("pen") and not tag:
                     tag = p["pen"]
                 rows.append(dict(id=p["id"], n=p["n"], ch=p.get("ch"), ai=p["ai"], alive=p["a"], tier=p.get("tier"),
-                                 sub=tag or "", mafia=(role in core.MAFIA_TEAM) or tag == "마피아"))
+                                 sub=tag or (p.get("lean") if (p.get("lean") or "").startswith("→") else ""),
+                                 mafia=(role in core.MAFIA_TEAM) or tag == "마피아"))
                 if self.host and p["ai"]:
                     sims.add(p["id"])
         elif lb:
@@ -1530,6 +1567,8 @@ class App:
                 mode = "night"
         self.desk.set_mode(mode, focus, [p["id"] for p in v["players"]] if v else [r_["id"] for r_ in rows])
         self.sync_bomb(v)
+        gme = (v or {}).get("me") or {}
+        self.desk.set_ghost(bool(gme.get("ghost")) and show != "off", gme.get("frags") or [])
         key = json.dumps([rows, sorted(sims)], sort_keys=True)
         if key != self._desk_key:
             self._desk_key = key
@@ -1589,7 +1628,23 @@ class App:
         ids = {p["n"]: p["id"] for p in v.get("players", [])}
         nm = lambda pat: (re.search(pat, x) or [None, ""])[1]
         B = self.desk.banner
-        if x.startswith("🔥"):
+        if x.startswith("⚖ 당신의 한 표"):
+            B("결정적 한 표!", "당신의 표가 결과를 갈랐어요", color=(255, 214, 90, 255), tint="#140c00", dim=.4, shake=True)
+            self.desk.fx(self.me, "jump", 2.5)
+        elif x.startswith("👻 어디선가"):
+            m_ = re.search(r"「(.+)」", x)
+            B("유령의 속삭임", m_[1] if m_ else "", color=(180, 215, 255, 255), tint="#020818", dim=.45)
+            tn = nm(r"「(\S+?)님")
+            if tn in ids:
+                self.desk.fx(ids[tn], "surprise", 2.5)
+        elif x.startswith("🔮 예언 결과") and re.search(re.escape(self.nick) + r" 적중", x):
+            B("예언 적중!", "유령 예언 점수를 얻었어요", color=(200, 160, 255, 255), tint="#0c0414", dim=.35)
+        elif x.startswith("🏅") and any(pt.endswith(" " + self.nick) for pt in x.split(": ", 1)[-1].split(" · ")):
+            pt = next(pt for pt in x.split(": ", 1)[-1].split(" · ") if pt.endswith(" " + self.nick))
+            B("MVP!", pt[: -len(self.nick)].strip() + f" · {self.nick}님", color=(255, 214, 90, 255), tint="#140c00",
+              dim=.45, shake=True)
+            self.desk.fx(self.me, "dance", 5)
+        elif x.startswith("🔥"):
             n = nm(r"(\d+)명 남았")
             B("운명의 시간", f"{n}명 남았어요 · 오늘 투표가 승부를 가려요", color=(255, 120, 60, 255), tint="#1a0500", dim=.5, shake=True)
         elif x.startswith("📊 투표 결과"):
@@ -1630,6 +1685,144 @@ class App:
                   tint="#1a0003" if maf else "#00081a", dim=.45, shake=maf)
                 if r[1] in ids:
                     self.desk.fx(ids[r[1]], "surprise" if maf else "jump", 3)
+
+    def card_draw(self, me, n):
+        """게임 시작 연출: 뒤집힌 카드 중 한 장을 고르면 내 직업 카드가 뒤집힘 (직업은 이미 정해져 있음)."""
+        tk = self.tk
+        from PIL import Image, ImageTk
+        old = getattr(self, "cardwin", None)
+        if old is not None and old.winfo_exists():
+            old.destroy()
+        role, team = me["role"], core.ROLE_INFO.get(me["role"], ("town",))[0]
+        W, H = self.px(760), self.px(520)
+        w = self.cardwin = tk.Toplevel(self.root)
+        w.overrideredirect(True)
+        w.attributes("-topmost", True)
+        sx, sy = self.root.winfo_screenwidth(), self.root.winfo_screenheight()
+        w.geometry(f"{W}x{H}+{(sx - W) // 2}+{(sy - H) // 2}")
+        cv = tk.Canvas(w, width=W, height=H, bg="#121829", highlightthickness=2, highlightbackground="#d4af37")
+        cv.pack(fill="both", expand=True)
+        cw = self.px(120)
+        back = deskmod.card_back_img(cw)
+        front = deskmod.role_card_img(role, team, self.px(190))
+        keep = []
+
+        def tkimg(im):
+            ph = ImageTk.PhotoImage(im, master=self.root)
+            keep.append(ph)
+            if len(keep) > 40:
+                del keep[:20]
+            return ph
+
+        bph = tkimg(back)
+        k = max(3, min(7, n))
+        cards = []
+        cy = H * .5
+        for i in range(k):
+            ang = (i - (k - 1) / 2)
+            tx, ty = W / 2 + ang * cw * .62, cy + abs(ang) * self.px(8)
+            it = cv.create_image(W / 2, H + cw, image=bph)
+            cards.append(dict(it=it, tx=tx, ty=ty, x=W / 2, y=H + cw))
+        title = cv.create_text(W / 2, self.px(46), text="🎴 직업 카드를 한 장 고르세요", fill="#f5e6b8",
+                               font=self.f(17, True))
+        hint = cv.create_text(W / 2, H - self.px(30), text="아무 카드나 클릭 · 8초 뒤 자동으로 뽑혀요",
+                              fill="#8a93ad", font=self.f(9))
+        st = dict(phase="deal", t=time.time(), pick=None)
+
+        def close(_=None):
+            if w.winfo_exists():
+                w.destroy()
+
+        def pick(i):
+            if st["phase"] != "deal":
+                return
+            st.update(phase="lift", t=time.time(), pick=i)
+            cv.itemconfigure(hint, text="")
+            cv.itemconfigure(title, text="두근두근…")
+
+        for i, c in enumerate(cards):
+            cv.tag_bind(c["it"], "<Button-1>", lambda e, i_=i: pick(i_))
+            cv.tag_bind(c["it"], "<Enter>", lambda e, c_=c: c_.update(hv=-self.px(18)))
+            cv.tag_bind(c["it"], "<Leave>", lambda e, c_=c: c_.update(hv=0))
+        w.after(8000, lambda: pick(random.randrange(k)) if w.winfo_exists() else None)
+
+        def glow_img(r):
+            im = Image.new("RGBA", (r * 2, r * 2), (0, 0, 0, 0))
+            from PIL import ImageDraw, ImageFilter
+            g = ImageDraw.Draw(im)
+            col = deskmod.CARD_TEAM.get(team, deskmod.CARD_TEAM["town"])[0]
+            g.ellipse((r * .25, r * .25, r * 1.75, r * 1.75), fill=col + (170,))
+            return im.filter(ImageFilter.GaussianBlur(r * .22))
+
+        def reveal():
+            cv.delete("all")
+            gl = cv.create_image(W * .34, H * .5, image=tkimg(glow_img(self.px(190))))
+            cv.lower(gl)
+            cv.create_image(W * .34, H * .5, image=tkimg(front))
+            icon = core.ROLE_ICON.get(role, "")
+            tcol = {"mafia": "#ff6b78", "jester": "#c48bf0"}.get(team, "#8fb8ff")
+            x0 = W * .58
+            cv.create_text(x0, H * .17, text=f"당신은 {icon} {role}입니다.", fill=tcol, anchor="w",
+                           font=self.f(19, True))
+            cv.create_text(x0, H * .27, text=me.get("desc") or core.ROLE_INFO[role][1], fill="#e8ecf6", anchor="nw",
+                           width=W * .39, font=self.f(10))
+            rel, line = core.ROLE_PAIR.get(role, ([], ""))
+            if rel:
+                cv.create_text(x0, H * .55, text="함께하면 좋은 카드", fill="#8a93ad", anchor="w", font=self.f(9, True))
+                for j, r in enumerate(rel[:3]):
+                    im = deskmod.role_card_img(r, core.ROLE_INFO[r][0], self.px(70))
+                    cv.create_image(x0 + self.px(38) + j * self.px(82), H * .70, image=tkimg(im))
+                cv.create_text(x0, H * .86, text=f"🤝 {line}", fill="#f5e6b8", anchor="w", width=W * .4,
+                               font=self.f(10, True))
+            if me.get("mates"):
+                cv.create_text(W * .34, H * .93, text="동료: " + ", ".join(me["mates"]), fill="#ff9aa5",
+                               font=self.f(10, True))
+            cv.create_text(W - self.px(16), self.px(16), text="✕", fill="#8a93ad", anchor="ne", font=self.f(12, True),
+                           tags="x")
+            cv.tag_bind("x", "<Button-1>", close)
+            cv.bind("<Button-1>", close)
+            w.after(12000, close)
+
+        def tick():
+            if not w.winfo_exists():
+                return
+            el = time.time() - st["t"]
+            ph = st["phase"]
+            if ph == "deal":
+                for i, c in enumerate(cards):
+                    a = max(0, min(1, (el - i * .08) / .5))
+                    e = 1 - (1 - a) ** 3
+                    c["hy"] = c.get("hy", 0) + (c.get("hv", 0) - c.get("hy", 0)) * .35
+                    cv.coords(c["it"], W / 2 + (c["tx"] - W / 2) * e, (H + cw) + (c["ty"] - H - cw) * e + c["hy"])
+            elif ph == "lift":
+                a = min(1, el / .7)
+                e = 1 - (1 - a) ** 3
+                for i, c in enumerate(cards):
+                    if i == st["pick"]:
+                        y0 = c["ty"] + c.get("hy", 0)
+                        cv.coords(c["it"], c["tx"] + (W * .34 - c["tx"]) * e, y0 + (H * .5 - y0) * e)
+                    else:
+                        cv.coords(c["it"], c["tx"] + (c["tx"] - W / 2) * e * 1.6, c["ty"] + e * H)
+                if a >= 1:
+                    st.update(phase="flip", t=time.time())
+            elif ph == "flip":
+                a = min(1, el / .6)
+                c = cards[st["pick"]]
+                if a < .5:
+                    sc = 1 - a * 2
+                    src, ww = back, cw
+                else:
+                    sc = (a - .5) * 2
+                    src, ww = front, self.px(190)
+                if a < 1:
+                    nw = max(2, int(src.width * sc))
+                    cv.itemconfigure(c["it"], image=tkimg(src.resize((nw, src.height))))
+                else:
+                    reveal()
+                    return
+            w.after(30, tick)
+
+        tick()
 
     def phase_effects(self, v):
         ph = v.get("phase")
@@ -1706,6 +1899,11 @@ class App:
     def key_walk(self, d, press, e=None):
         if not self.net:
             return
+        if self.desk.ghost:                                # 👻 유령: 상하좌우로 떠다님
+            if not press or self.can_move_key():
+                self.desk.ghost_key("left" if d < 0 else "right", press)
+                return "break" if press else None
+            return
         if press:
             if not self.can_move_key():
                 return
@@ -1725,6 +1923,9 @@ class App:
         self.desk.stop()
 
     def key_jump(self, force=False):
+        if self.desk.ghost and (force or self.can_move_key()):
+            self.desk.ghost_key("up", True)
+            return "break"
         me = ((self.view or {}).get("me") or {})
         if me.get("spin") and (force or self.can_move_key()):
             self.do_act("spin")                            # 🎰 내 룰렛 돌리기
@@ -1734,6 +1935,9 @@ class App:
             return "break"
 
     def key_down(self):
+        if self.desk.ghost and self.can_move_key():
+            self.desk.ghost_key("down", True)
+            return "break"
         if self.net and self.can_move_key() and ((self.view or {}).get("me") or {}).get("holder"):
             self.bomb_pass_ui()
             return "break"
@@ -1762,6 +1966,13 @@ class App:
         v = self.view
         me = (v or {}).get("me")
         if not me or pid not in (me.get("targets") or []):
+            return
+        if me.get("ghost"):
+            if self.wmode and me.get("whisper"):
+                self.do_act("whisper", pid, self.wmode)
+                self.wmode = None
+            elif v["phase"] in ("day", "vote"):
+                self.do_act("gpred", pid)
             return
         if v["phase"] == "night" and me.get("medium"):
             return True, "🔮 영매: 밤엔 유령들과 대화할 수 있어요 (유령 채팅)"
@@ -1829,6 +2040,23 @@ class App:
                     hint = f"준비 버튼을 눌러 주세요 👋  ·  난이도 {dd}: {core.DIFF_DESC.get(dd, '')}"
                     btns = [("📋 직업판 보기", self.open_board, SOFT), ("🧤 티어판", self.show_stats, SOFT),
                             ("✅ 준비", self.toggle_ready, ACCENT)]
+        elif me.get("ghost") and ph in ("day", "vote", "night", "defense", "judge", "verdict", "morning"):
+            frag = f"✨ 조각 {me.get('fragn', 0)}/3" if not me.get("whisper") else "✨ 속삭임 준비됨"
+            gp = me.get("gpred")
+            gpn = "없음" if gp == "none" else next((p["n"] for p in v["players"] if p["id"] == gp), "")
+            stat = f"{frag} · 🔮 {me.get('gpts', 0)}점"
+            if self.wmode and me.get("whisper") and ph in ("day", "vote"):
+                hint = "👻 속삭일 대상을 클릭하세요 — " + ("이 사람을 의심하라고" if self.wmode == "sus" else "이 사람을 믿으라고")
+                btns = [("취소", lambda: setattr(self, "wmode", None) or self.redraw(True), SOFT)]
+            elif ph in ("day", "vote"):
+                hint = (f"🔮 예언: 오늘 처형될 사람을 클릭 (지금: {gpn})" if gp else "🔮 예언: 오늘 처형될 사람을 클릭하세요") + \
+                       f"  ·  {stat}  ·  방향키로 유령을 움직여 ✨를 모으세요"
+                btns = [("🔮 처형 없음", lambda: self.do_act("gpred", "none"), SOFT)]
+                if me.get("whisper"):
+                    btns += [("👻 의심 속삭임", lambda: setattr(self, "wmode", "sus") or self.redraw(True), "#6b5bd6"),
+                             ("👻 믿음 속삭임", lambda: setattr(self, "wmode", "safe") or self.redraw(True), "#6b5bd6")]
+            else:
+                hint = f"👻 유령이에요. 방향키로 떠다니며 ✨ 기억 조각을 모으세요  ·  {stat}"
         elif ph == "night":
             if me.get("act"):
                 if me.get("picked") and not (me["role"] in ("마피아", "의사")):
@@ -2050,6 +2278,16 @@ class App:
             for r_ in rec:
                 tk.Label(rr, text="승" if r_ else "패", bg="#2f9e44" if r_ else "#adb5bd", fg="white",
                          font=self.f(8, True), width=2).pack(side="left", padx=1)
+        ex = []
+        if s.get("vtot"):
+            ex.append(f"🎯 투표 정확도 {s['vhit'] * 100 // s['vtot']}% ({s['vhit']}/{s['vtot']})")
+        if s.get("mvp"):
+            ex.append("🏅 " + " ".join(f"{k_} ×{v_}" for k_, v_ in s["mvp"].items()))
+        if s.get("gpts"):
+            ex.append(f"🔮 유령 예언 {s['gpts']}점")
+        if ex:
+            tk.Label(card, text="   ".join(ex), bg=PANEL, fg=TXT, font=self.f(9, True), anchor="w", justify="left",
+                     wraplength=self.px(560)).pack(fill="x", padx=self.px(12), pady=(0, self.px(6)))
         bd = [(d_, v_) for d_, v_ in s["by_diff"].items() if v_[0]]
         if bd:
             tk.Label(card, text="난이도별  " + "   ".join(f"{d_}: {v_[1]}승 / {v_[0]}판" for d_, v_ in bd), bg=PANEL, fg=SUB,
@@ -2143,27 +2381,51 @@ class App:
         for w in fr.winfo_children():
             w.destroy()
         roles = core.role_plan(total, off)
+        real = None
+        if started and self.view and self.view.get("roles"):
+            real = {}
+            for part in self.view["roles"].split(" · "):
+                m_ = re.match(r"(.+?)(\d*)$", part)
+                real[m_.group(1)] = int(m_.group(2) or 1)
+        on = lambda r: r not in off and total >= core.OPTIONAL.get(r, 0)   # noqa: E731
+        hpool = [r for r in core.HELPERS if on(r)]
+        hn = sum(r in core.HELPERS for r in roles)
         team = sum(r in core.MAFIA_TEAM for r in roles)
         tk.Label(fr, text=f"📋 직업판  ·  총 {total}명", bg=BG, fg=TXT, font=self.f(14, True), anchor="w").pack(fill="x")
         sub = ("이번 판 직업이에요." if started else
                "방장이 추가 직업을 켜고 끌 수 있어요. 꺼진 자리는 시민(마피아 팀은 마피아)으로 채워져요." if editable
                else "방장이 정한 이번 판 직업이에요.")
+        tk.Label(fr, text=f"이번 판: {self.view['roles']}" if real else f"구성: {core.plan_text(total, off)}",
+                 bg=BG, fg=TXT, font=self.f(9, True), anchor="w", justify="left",
+                 wraplength=self.px(480)).pack(fill="x")
         tk.Label(fr, text=f"마피아 팀 {team}명 · 시민 팀 {total - team}명   {sub}", bg=BG, fg=SUB, font=self.f(9),
                  anchor="w", justify="left", wraplength=self.px(480)).pack(fill="x", pady=(0, self.px(8)))
         for role in core.BOARD_ORDER:
             cnt = roles.count(role)
+            rand = ""
+            if real is not None:
+                cnt = real.get(role, 0)
+            elif role in core.HELPERS and on(role) and len(hpool) > hn:
+                rand, cnt = "랜덤 후보", 0
+            elif role in ("연인", "월급루팡") and on(role):
+                rand, cnt = "50% 등장", 0
             need = core.OPTIONAL.get(role)
             is_mafia = core.ROLE_INFO[role][0] == "mafia"
+            is_j = core.ROLE_INFO[role][0] == "jester"
             row = tk.Frame(fr, bg=PANEL, highlightthickness=1, highlightbackground=LINE)
             row.pack(fill="x", pady=self.px(2))
-            dim = cnt == 0
+            dim = cnt == 0 and not rand
             head = tk.Frame(row, bg=PANEL)
             head.pack(fill="x", padx=self.px(10), pady=(self.px(5), 0))
             tk.Label(head, text=f"{core.ROLE_ICON.get(role, '')} {role}", bg=PANEL,
                      fg=("#a0a6b4" if dim else (RED if is_mafia else TXT)), font=self.f(11, True)).pack(side="left")
-            tk.Label(head, text=" 마피아 팀 " if is_mafia else " 시민 팀 ", bg="#fde2e4" if is_mafia else "#e2ecfd",
-                     fg=RED if is_mafia else ACCENT, font=self.f(8, True)).pack(side="left", padx=self.px(6))
-            if cnt:
+            tk.Label(head, text=" 마피아 팀 " if is_mafia else (" 중립 " if is_j else " 시민 팀 "),
+                     bg="#fde2e4" if is_mafia else ("#efe3fa" if is_j else "#e2ecfd"),
+                     fg=RED if is_mafia else ("#8e44ad" if is_j else ACCENT), font=self.f(8, True)).pack(
+                side="left", padx=self.px(6))
+            if rand:
+                tk.Label(head, text=rand, bg=PANEL, fg="#8e44ad", font=self.f(9, True)).pack(side="right")
+            elif cnt:
                 tk.Label(head, text=f"× {cnt}", bg=PANEL, fg=TXT, font=self.f(11, True)).pack(side="right")
             elif need and role in off:
                 tk.Label(head, text="꺼짐", bg=PANEL, fg="#a0a6b4", font=self.f(9, True)).pack(side="right")

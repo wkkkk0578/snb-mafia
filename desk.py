@@ -233,6 +233,204 @@ def snow(g, X, Y, R, fill, w):
         g.line((X - R * math.cos(an), Y - R * math.sin(an), X + R * math.cos(an), Y + R * math.sin(an)), fill=fill, width=w)
 
 
+
+# ---------------------------------------------------------------- 👻 유령 · ✨ 기억 조각
+def ghost_img(src, face_right, glow=True):
+    """내 캐릭터를 반투명 하늘색 유령으로 (아래쪽이 흐려지며 사라짐)."""
+    im = src.copy().convert("RGBA")
+    if face_right:
+        im = im.transpose(Image.FLIP_LEFT_RIGHT)
+    w, h = im.size
+    tint = Image.new("RGBA", im.size, (170, 210, 255, 255))
+    im = Image.blend(im, tint, .35)
+    a = im.getchannel("A")
+    fade = Image.linear_gradient("L").resize((w, h)).point(lambda v: 255 - int(v * .85))   # 아래로 갈수록 투명
+    a = Image.composite(a, Image.new("L", a.size, 0), fade).point(lambda v: int(v * .72))
+    im.putalpha(a)
+    pad = px(14)
+    out = Image.new("RGBA", (w + pad * 2, h + pad * 2), (0, 0, 0, 0))
+    if glow:
+        halo = Image.new("RGBA", out.size, (0, 0, 0, 0))
+        hb = Image.new("RGBA", im.size, (150, 200, 255, 0))
+        hb.putalpha(a.point(lambda v: int(v * .8)))
+        halo.paste(hb, (pad, pad), hb)
+        out.alpha_composite(halo.filter(ImageFilter.GaussianBlur(pad * .5)))
+    out.alpha_composite(im, (pad, pad))
+    return out
+
+
+_FRAG = {}
+
+
+def frag_img(ph):
+    """반짝이는 기억 조각 (ph 0~7 깜빡임 단계)."""
+    if ph in _FRAG:
+        return _FRAG[ph]
+    R = px(22)
+    k = 3
+    big = Image.new("RGBA", (R * 2 * k, R * 2 * k), (0, 0, 0, 0))
+    g = ImageDraw.Draw(big)
+    c = R * k
+    glow = .55 + .45 * math.sin(ph / 8 * math.pi * 2)
+    g.ellipse((c - R * k * .95, c - R * k * .95, c + R * k * .95, c + R * k * .95), fill=(150, 200, 255, int(90 * glow)))
+    _star(g, c, c, R * k * .78, (255, 244, 190, 255), n=4, inner=.32)
+    _star(g, c, c, R * k * .45, (255, 255, 255, 255), n=4, inner=.4)
+    im = big.filter(ImageFilter.GaussianBlur(k * .6)).resize((R * 2, R * 2), Image.LANCZOS)
+    _FRAG[ph] = im
+    return im
+
+
+# ---------------------------------------------------------------- 🃏 직업 카드 (직접 그림)
+CARD_TEAM = {"mafia": ((214, 56, 72), (120, 18, 34)), "town": ((70, 130, 230), (28, 58, 128)),
+             "jester": ((160, 100, 230), (80, 40, 140))}
+
+
+def _star(g, cx, cy, r, fill, n=5, inner=.45):
+    pts = []
+    for i in range(n * 2):
+        rr = r if i % 2 == 0 else r * inner
+        a = -math.pi / 2 + i * math.pi / n
+        pts.append((cx + rr * math.cos(a), cy + rr * math.sin(a)))
+    g.polygon(pts, fill=fill)
+
+
+def role_emblem(g, role, cx, cy, R):
+    """직업 상징 그림 (흰 원 안). R = 원 반지름 (이미 k 배율 적용된 좌표)."""
+    ink = (52, 40, 36, 255)
+    lw = max(2, int(R * .06))
+    if role == "마피아":                                       # 중절모
+        g.ellipse((cx - R * .78, cy + R * .05, cx + R * .78, cy + R * .38), fill=(40, 36, 44, 255))
+        g.rounded_rectangle((cx - R * .45, cy - R * .5, cx + R * .45, cy + R * .2), int(R * .18), fill=(40, 36, 44, 255))
+        g.rectangle((cx - R * .45, cy - R * .02, cx + R * .45, cy + R * .1), fill=(200, 40, 56, 255))
+    elif role == "스파이":                                     # 선글라스
+        for sx in (-1, 1):
+            g.rounded_rectangle((cx + sx * R * .08 - (R * .62 if sx < 0 else 0), cy - R * .22,
+                                 cx + sx * R * .08 + (R * .62 if sx > 0 else 0), cy + R * .22), int(R * .14), fill=(30, 30, 38, 255))
+        g.line((cx - R * .1, cy - R * .08, cx + R * .1, cy - R * .08), fill=(30, 30, 38, 255), width=lw)
+        g.line((cx - R * .7, cy - R * .12, cx - R * .9, cy - R * .2), fill=(30, 30, 38, 255), width=lw)
+        g.line((cx + R * .7, cy - R * .12, cx + R * .9, cy - R * .2), fill=(30, 30, 38, 255), width=lw)
+    elif role == "마담":                                       # 입술
+        red = (220, 40, 80, 255)
+        g.chord((cx - R * .7, cy - R * .4, cx, cy + R * .2), 180, 360, fill=red)
+        g.chord((cx, cy - R * .4, cx + R * .7, cy + R * .2), 180, 360, fill=red)
+        g.chord((cx - R * .7, cy - R * .45, cx + R * .7, cy + R * .55), 0, 180, fill=(200, 30, 70, 255))
+        g.line((cx - R * .65, cy - R * .08, cx + R * .65, cy - R * .08), fill=(130, 10, 40, 255), width=lw)
+    elif role == "사기꾼":                                     # 반반 가면
+        g.ellipse((cx - R * .6, cy - R * .7, cx + R * .6, cy + R * .7), fill=(250, 250, 250, 255), outline=ink, width=lw)
+        g.pieslice((cx - R * .6, cy - R * .7, cx + R * .6, cy + R * .7), 90, 270, fill=(40, 36, 44, 255))
+        g.ellipse((cx - R * .38, cy - R * .25, cx - R * .14, cy - R * .05), fill=(250, 250, 250, 255))
+        g.ellipse((cx + R * .14, cy - R * .25, cx + R * .38, cy - R * .05), fill=(40, 36, 44, 255))
+        g.arc((cx - R * .3, cy + R * .05, cx + R * .3, cy + R * .4), 20, 160, fill=(200, 40, 56, 255), width=lw)
+    elif role == "인사팀":                                     # 확성기
+        o = (240, 120, 40, 255)
+        g.polygon([(cx - R * .55, cy - R * .2), (cx + R * .45, cy - R * .6), (cx + R * .45, cy + R * .6), (cx - R * .55, cy + R * .2)], fill=o)
+        g.rectangle((cx - R * .75, cy - R * .22, cx - R * .5, cy + R * .22), fill=(60, 60, 70, 255))
+        g.rounded_rectangle((cx - R * .45, cy + R * .15, cx - R * .25, cy + R * .6), int(R * .06), fill=(60, 60, 70, 255))
+        for i in range(3):
+            g.arc((cx + R * (.35 + i * .12), cy - R * (.35 + i * .1), cx + R * (.75 + i * .12), cy + R * (.35 + i * .1)),
+                  -45, 45, fill=o, width=lw)
+    elif role == "경찰":                                       # 배지
+        gold = (236, 180, 40, 255)
+        _star(g, cx, cy, R * .78, (150, 100, 10, 255), n=6, inner=.62)
+        _star(g, cx, cy, R * .68, gold, n=6, inner=.62)
+        g.ellipse((cx - R * .32, cy - R * .32, cx + R * .32, cy + R * .32), fill=(40, 70, 150, 255))
+        _star(g, cx, cy, R * .2, (255, 255, 255, 255))
+    elif role == "의사":                                       # 십자
+        red = (226, 60, 70, 255)
+        g.rounded_rectangle((cx - R * .2, cy - R * .62, cx + R * .2, cy + R * .62), int(R * .08), fill=red)
+        g.rounded_rectangle((cx - R * .62, cy - R * .2, cx + R * .62, cy + R * .2), int(R * .08), fill=red)
+    elif role == "기자":                                       # 신문
+        g.rounded_rectangle((cx - R * .6, cy - R * .5, cx + R * .6, cy + R * .55), int(R * .06), fill=(250, 248, 240, 255), outline=ink, width=lw)
+        g.rectangle((cx - R * .48, cy - R * .4, cx + R * .48, cy - R * .2), fill=(52, 40, 36, 255))
+        g.rectangle((cx - R * .48, cy - R * .08, cx - R * .05, cy + R * .3), fill=(160, 170, 190, 255))
+        for i in range(4):
+            yy = cy - R * .05 + i * R * .11
+            g.line((cx + R * .05, yy, cx + R * .48, yy), fill=ink, width=max(1, lw // 2))
+    elif role == "군인":                                       # 헬멧
+        gr = (90, 120, 70, 255)
+        g.chord((cx - R * .65, cy - R * .55, cx + R * .65, cy + R * .55), 180, 360, fill=gr)
+        g.rounded_rectangle((cx - R * .8, cy - R * .05, cx + R * .8, cy + R * .12), int(R * .06), fill=(70, 95, 55, 255))
+        _star(g, cx, cy - R * .25, R * .16, (240, 210, 80, 255))
+    elif role == "성직자":                                     # 후광 + 십자가
+        g.ellipse((cx - R * .5, cy - R * .82, cx + R * .5, cy - R * .52), outline=(236, 190, 50, 255), width=lw + 1)
+        gold = (220, 170, 40, 255)
+        g.rectangle((cx - R * .1, cy - R * .45, cx + R * .1, cy + R * .7), fill=gold)
+        g.rectangle((cx - R * .42, cy - R * .2, cx + R * .42, cy), fill=gold)
+    elif role == "정치인":                                     # 의사당
+        st = (120, 110, 150, 255)
+        g.polygon([(cx - R * .7, cy - R * .25), (cx, cy - R * .7), (cx + R * .7, cy - R * .25)], fill=st)
+        for i in range(4):
+            x0 = cx - R * .55 + i * R * .34
+            g.rectangle((x0, cy - R * .2, x0 + R * .14, cy + R * .45), fill=st)
+        g.rectangle((cx - R * .75, cy + R * .45, cx + R * .75, cy + R * .6), fill=st)
+    elif role == "영매":                                       # 수정 구슬
+        g.ellipse((cx - R * .55, cy - R * .7, cx + R * .55, cy + R * .4), fill=(150, 110, 230, 255))
+        g.ellipse((cx - R * .32, cy - R * .52, cx - R * .08, cy - R * .3), fill=(230, 215, 255, 255))
+        g.polygon([(cx - R * .5, cy + R * .65), (cx - R * .3, cy + R * .35), (cx + R * .3, cy + R * .35), (cx + R * .5, cy + R * .65)],
+                  fill=(110, 80, 60, 255))
+    elif role == "연인":                                       # 하트 두 개
+        heart(g, cx - R * .22, cy - R * .12, R * .42, (236, 80, 120, 255))
+        heart(g, cx + R * .25, cy + R * .1, R * .34, (255, 140, 170, 255))
+    elif role == "월급루팡":                                   # 광대 모자
+        cols = [(230, 70, 90, 255), (250, 200, 50, 255), (110, 150, 240, 255)]
+        tips = [(cx - R * .75, cy - R * .5), (cx, cy - R * .8), (cx + R * .75, cy - R * .5)]
+        for i, (tx, ty) in enumerate(tips):
+            g.polygon([(cx - R * .55 + i * R * .37, cy + R * .25), (tx, ty), (cx - R * .18 + i * R * .37, cy + R * .25)], fill=cols[i])
+            g.ellipse((tx - R * .1, ty - R * .1, tx + R * .1, ty + R * .1), fill=(250, 220, 60, 255), outline=ink, width=max(1, lw // 2))
+        g.rounded_rectangle((cx - R * .65, cy + R * .2, cx + R * .65, cy + R * .45), int(R * .1), fill=(250, 250, 250, 255), outline=ink, width=lw)
+    else:                                                      # 시민: 웃는 얼굴
+        g.ellipse((cx - R * .6, cy - R * .6, cx + R * .6, cy + R * .6), fill=(255, 214, 120, 255), outline=ink, width=lw)
+        g.ellipse((cx - R * .28, cy - R * .2, cx - R * .14, cy - R * .02), fill=ink)
+        g.ellipse((cx + R * .14, cy - R * .2, cx + R * .28, cy - R * .02), fill=ink)
+        g.arc((cx - R * .3, cy - R * .05, cx + R * .3, cy + R * .35), 20, 160, fill=ink, width=lw)
+
+
+def role_card_img(role, team, w=200, desc=""):
+    """직업 카드 앞면: 팀 색 테두리 · 상징 그림 · 직업 이름 · 팀 칩."""
+    h = w * 1.45
+    c1, c2 = CARD_TEAM.get(team, CARD_TEAM["town"])
+
+    def dr(g, k):
+        W, H = w * k, h * k
+        g.rounded_rectangle((0, 0, W - 1, H - 1), int(16 * k), fill=c2 + (255,))
+        g.rounded_rectangle((5 * k, 5 * k, W - 5 * k, H - 5 * k), int(12 * k), fill=c1 + (255,))
+        g.rounded_rectangle((11 * k, 11 * k, W - 11 * k, H - 11 * k), int(9 * k), fill=(255, 251, 242, 255))
+        for i in range(6):                                     # 안쪽 은은한 무늬
+            g.ellipse((W * (.1 + i * .16) - 3 * k, H * .08 - 3 * k, W * (.1 + i * .16) + 3 * k, H * .08 + 3 * k),
+                      fill=c1 + (60,))
+        R = W * .3
+        cx, cy = W / 2, H * .4
+        g.ellipse((cx - R * 1.08, cy - R * 1.08, cx + R * 1.08, cy + R * 1.08), fill=c1 + (70,))
+        g.ellipse((cx - R, cy - R, cx + R, cy + R), fill=(255, 255, 255, 255), outline=c2 + (255,), width=int(3 * k))
+        role_emblem(g, role, cx, cy, R * .86)
+        g.rounded_rectangle((W * .18, H * .79, W * .82, H * .9), int(10 * k), fill=c1 + (255,))
+    im = smooth(w, h, dr)
+    d = ImageDraw.Draw(im)
+    d.text((px(w / 2), px(h * .69)), role, font=font(w * .13), fill=(52, 40, 36, 255), anchor="mm")
+    tl = {"mafia": "마피아 팀", "town": "시민 팀", "jester": "중립"}.get(team, "")
+    d.text((px(w / 2), px(h * .845)), tl, font=font(w * .075), fill=(255, 255, 255, 255), anchor="mm")
+    return im
+
+
+def card_back_img(w=200):
+    """카드 뒷면: 네이비 + 금색 별 무늬 + 물음표."""
+    h = w * 1.45
+
+    def dr(g, k):
+        W, H = w * k, h * k
+        g.rounded_rectangle((0, 0, W - 1, H - 1), int(16 * k), fill=(24, 28, 52, 255))
+        g.rounded_rectangle((6 * k, 6 * k, W - 6 * k, H - 6 * k), int(12 * k), outline=(214, 170, 60, 255), width=int(2.5 * k))
+        for yy in range(6):
+            for xx in range(4):
+                X, Y = W * (.17 + xx * .22), H * (.12 + yy * .155)
+                if (xx + yy) % 2 == 0:
+                    _star(g, X, Y, 4 * k, (214, 170, 60, 110))
+        g.ellipse((W * .25, H * .32, W * .75, H * .67), fill=(214, 170, 60, 255))
+        g.ellipse((W * .29, H * .345, W * .71, H * .645), fill=(24, 28, 52, 255))
+    im = smooth(w, h, dr)
+    ImageDraw.Draw(im).text((px(w / 2), px(h * .495)), "?", font=font(w * .26), fill=(214, 170, 60, 255), anchor="mm")
+    return im
+
 _GLOW = {}
 
 
@@ -1036,6 +1234,8 @@ class Desk:
         self.roul = None                         # (룰렛 정보, 이 PC 기준 회전 시작 시각)
         self.reach = SIZE * 1.1                  # 건넬 수 있는 거리 (논리 px)
         self.extra = {}                          # 폭탄·감옥·고리·룰렛 창
+        self.ghost = None                        # 👻 내 유령 {x, y, keys, face} (논리 px)
+        self.frags, self.frag_cb, self._frag_sent = [], None, set()
         self.root.after(1000 // FPS, self.loop)
 
     # ------------------------------------------------ 외부에서 부르는 것
@@ -1249,6 +1449,7 @@ class Desk:
         for a in avs:
             self.draw(a, now)
         self.draw_extra(now)
+        self.draw_ghost(now)
         self.step_banner(now)
         if WIN and now - self.last_top > 1.5 and not self.cur:
             self.last_top = now
@@ -1361,6 +1562,75 @@ class Desk:
         lw, lh = v["label"].size
         top = (self.ground - a.y - dy) * S - (bh if a.alive else px(SIZE)) + px(14)
         v["label"].place(min(max(0, cx - lw / 2), self.WP - lw), top - lh)
+
+    # ------------------------------------------------ 👻 유령 놀이
+    def set_ghost(self, on, frags=()):
+        """on: 내가 죽었고 게임 중. frags: [{id, x, y}] (0~1 비율)."""
+        if not on:
+            if self.ghost:
+                self.ghost = None
+                self._xhide("ghost")
+            for k in [k for k in self.extra if k.startswith("frag")]:
+                self._xhide(k)
+            self.frags = []
+            return
+        if self.ghost is None:
+            a = self.avs.get(self.me)
+            lo, hi = self.zone[0], self.zone[1]
+            self.ghost = dict(x=(a.x if a else (lo + hi) / 2), y=self.ground - SIZE * 1.6, keys=set(), face=1,
+                              t0=time.time())
+        self.frags = list(frags)
+
+    def ghost_key(self, k, press):
+        """k: left/right/up/down."""
+        if not self.ghost:
+            return False
+        (self.ghost["keys"].add if press else self.ghost["keys"].discard)(k)
+        if k in ("left", "right"):
+            self.ghost["face"] = 1 if k == "right" else -1
+        return True
+
+    def frag_pos(self, f):
+        top = 70
+        return f["x"] * self.W, top + f["y"] * max(100, self.ground - SIZE * 1.2 - top)
+
+    def draw_ghost(self, now):
+        gh = self.ghost
+        if not gh:
+            return
+        S = SC["v"]
+        ks = gh["keys"]
+        sp = 7.5
+        gh["x"] = max(SIZE / 2, min(self.W - SIZE / 2, gh["x"] + sp * (("right" in ks) - ("left" in ks))))
+        gh["y"] = max(SIZE, min(self.ground - SIZE * .4, gh["y"] + sp * (("down" in ks) - ("up" in ks))))
+        a = self.avs.get(self.me)
+        if not a or "서있기" not in a.imgs:
+            return
+        w = self._xwin("ghost")
+        w.image(("ghost", a.ch, gh["face"] > 0), lambda: ghost_img(a.imgs["서있기"], gh["face"] > 0))
+        gw, gh_ = w.size
+        bob = math.sin((now - gh["t0"]) * 2.4) * 6
+        w.place(gh["x"] * S - gw / 2, (gh["y"] + bob) * S - gh_ / 2)
+        w.set_alpha(200 + 40 * math.sin(now * 3))
+        live = set()
+        for f in self.frags:
+            k = f"frag{f['id']}"
+            live.add(k)
+            fx, fy = self.frag_pos(f)
+            if f["id"] not in self._frag_sent and math.hypot(fx - gh["x"], fy - gh["y"]) < SIZE * .55:
+                self._frag_sent.add(f["id"])
+                if self.frag_cb:
+                    self.frag_cb(f["id"])
+            if f["id"] in self._frag_sent:
+                self._xhide(k)
+                continue
+            fw = self._xwin(k)
+            ph = int(now * 6 + f["id"]) % 8
+            fw.image(("frag", ph), lambda ph=ph: frag_img(ph))
+            iw, ih = fw.size
+            fw.place(fx * S - iw / 2, (fy + math.sin(now * 2 + f["id"]) * 4) * S - ih / 2)
+        for k in [k for k in self.extra if k.startswith("frag") and k not in live]:
+            self._xhide(k)
 
     def _xwin(self, key, click=True):
         w = self.extra.get(key)
