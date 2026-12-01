@@ -21,12 +21,13 @@ sys.path.insert(0, HERE)
 import mafia_core as core  # noqa: E402
 import desk as deskmod  # noqa: E402
 
-VERSION = "3.1"
+VERSION = "3.2"
 # 설정(닉네임·고유 ID·창 위치)은 PC마다 따로 — 게임 폴더를 압축해 나눠줘도 ID가 겹치지 않게
 APPDIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SnBMafia")
 SETTINGS = os.path.join(APPDIR, "settings.json")
 ROLE_HIST = os.path.join(APPDIR, "role_history.json")    # 사람별 최근 직업 (방장 PC) — 시민만 계속 나오지 않게
 STATS = os.path.join(APPDIR, "my_stats.json")             # 내 전적 (내 PC 에 저장 → 누가 방장이든 이어짐)
+KBFILE = os.path.join(APPDIR, "kb.json")                   # 📚 AI 지식 베이스 (게임 전반 교훈, 방장 PC)
 LOGDIR = os.path.join(APPDIR, "logs")                     # 판별 채팅 기록 · 이상한 말 표시
 OLD_SETTINGS = os.path.join(HERE, "settings.json")
 
@@ -289,6 +290,8 @@ class Host:
                               bomb=self.bomb, test=self.test, diff=self.diff)
         self.game.big_mode = "key" if self.diff <= 2 else ("all" if self.diff >= 6 else self.big_mode)   # 어려움은 전부 Sonnet
         self.game.free_talk = self.free_talk
+        self.game.kb = core.KB(KBFILE)                    # 📚 지난 판들 교훈 (판마다 최신으로 다시 읽음)
+        self.game.lesson_writer = getattr(self, "lesson_writer", None)
         self._bo_told = False
         self.logged = False
         self.sent_ver = -1
@@ -597,6 +600,9 @@ class App:
             bm = str(self.cfg.get("claude_big_mode", "half")).lower()
             self.host.big_mode = bm if bm in ("key", "half", "all") else "half"
             self.host.free_talk = self.cfg.get("claude_free_talk", True) is not False
+            if stylist:
+                self.host.lesson_writer = core.make_lesson_writer(
+                    self.api_key(), self.cfg.get("claude_model_big", "claude-sonnet-5-5") or "claude-haiku-5-5")
         if mode == "solo":
             self.host.total = 8
         self.lobby, self.view, self.gid, self.last_seq = None, None, "", 0
@@ -612,6 +618,10 @@ class App:
         self._last_draw = None
         top = tk.Frame(self.root, bg=PANEL)
         top.pack(fill="x")
+        # 위쪽 영역(방 정보·직업·목록·버튼)을 한 상자에 → 채팅창과의 경계를 손가락 따라 부드럽게 끌어 조절
+        self.upper = tk.Frame(self.root, bg=BG)
+        self.upper.pack(fill="x")
+        self.upper_h = self.st.get("upper_h")
         self.l_phase = tk.Label(top, text="대기실", bg=PANEL, fg=TXT, font=self.f(15, True), anchor="w")
         self.l_phase.pack(side="left", padx=self.px(12), pady=self.px(8))
         self.b_mini = tk.Button(top, text="🗕", command=self.toggle_mini, bg=PANEL, fg=SUB, relief="flat", bd=0,
@@ -677,6 +687,7 @@ class App:
         for w_ in (self.grip, gl):
             w_.bind("<ButtonPress-1>", self.grip_start)
             w_.bind("<B1-Motion>", self.grip_move)
+            w_.bind("<ButtonRelease-1>", self.grip_end)
             w_.bind("<Double-Button-1>", lambda e: self.set_user_mode(None))
         self.grip.pack(fill="x", padx=self.px(10), before=chat)
         self.txt = tk.Text(chat, bg=PANEL, fg=TXT, font=self.f(10), relief="flat", wrap="char", height=4,
@@ -808,33 +819,96 @@ class App:
             return "chat"
         h = (self.root.winfo_height() if self.root.winfo_ismapped() else self.px(760)) / self.S
         auto = next(m for lim, m in self.SIZE_STEPS if h >= lim)
-        um = self.st.get("chat_size")                        # 사용자가 끌어서 정한 단계 (창이 작으면 그보다 더 접힘)
-        order = [m for _, m in self.SIZE_STEPS]
-        if um in order:
-            return order[max(order.index(um), order.index(auto))]
         return auto
+
+    def upper_nat(self):
+        """위쪽 영역의 원래(다 펼친) 높이."""
+        tot = 0
+        for w in self.upper.pack_slaves():
+            pd = w.pack_info().get("pady", 0)
+            if isinstance(pd, (tuple, list)):
+                pd = sum(int(float(x)) for x in pd)
+            elif isinstance(pd, str):
+                pts = pd.split()
+                pd = sum(int(float(x)) for x in pts) if len(pts) > 1 else int(float(pts[0] or 0)) * 2
+            else:
+                pd = int(pd) * 2
+            tot += w.winfo_reqheight() + pd
+        return tot
+
+    def upper_min(self):
+        """끝까지 남기는 것: 버튼 줄 + 안내 한 줄."""
+        h = self.act_fr.winfo_reqheight() + self.px(10)
+        if self.l_hint.winfo_manager():
+            h += self.l_hint.winfo_reqheight()
+        return h
+
+    def set_upper(self, h, save=False):
+        nat = self.upper_nat()
+        if h is None or h >= nat - 1:
+            self.upper_h = None
+            self.upper.pack_propagate(True)
+            self.upper.configure(height=0)
+        else:
+            self.upper_h = max(self.upper_min(), int(h))
+            self.upper.pack_propagate(False)
+            self.upper.configure(height=self.upper_h)
+        if save:
+            if self.upper_h is None:
+                self.st.pop("upper_h", None)
+            else:
+                self.st["upper_h"] = self.upper_h
+            write_json(SETTINGS, self.st)
 
     def grip_start(self, e):
         self._grip_y = e.y_root
+        self._grip_h0 = self.upper.winfo_height()
+        self._grip_nat = self.upper_nat()
+        if getattr(self, "_anim", None):
+            self.root.after_cancel(self._anim)
+            self._anim = None
 
     def grip_move(self, e):
-        dy = e.y_root - getattr(self, "_grip_y", e.y_root)
-        step = self.px(45)
-        if abs(dy) < step:
-            return
-        self._grip_y = e.y_root
-        order = [m for _, m in self.SIZE_STEPS]           # big → small → nolist → chat (채팅창이 점점 커짐)
-        cur = order.index(self.size_mode) if self.size_mode in order else 0
-        nxt = min(len(order) - 1, cur + 1) if dy < 0 else max(0, cur - 1)
-        self.set_user_mode(order[nxt])
+        """손가락(마우스)을 1:1 로 따라감 — 끊김 없이."""
+        h = self._grip_h0 + (e.y_root - self._grip_y)
+        h = max(self.upper_min(), min(self._grip_nat, h))
+        if h >= self._grip_nat - 1:
+            self.set_upper(None)
+        else:
+            self.upper_h = int(h)
+            self.upper.pack_propagate(False)
+            self.upper.configure(height=self.upper_h)
+
+    def grip_end(self, e=None):
+        h = self.upper.winfo_height()
+        nat = self.upper_nat()
+        if nat - h < self.px(24):                      # 거의 다 펼쳤으면 부드럽게 끝까지
+            return self.animate_upper(nat, save=True)
+        self.set_upper(h, save=True)
+
+    def animate_upper(self, target, save=False, dur=.22):
+        """ease-out 으로 스르륵."""
+        if getattr(self, "_anim", None):
+            self.root.after_cancel(self._anim)
+        h0, t0 = self.upper.winfo_height(), time.time()
+        nat = self.upper_nat()
+
+        def step():
+            a = min(1.0, (time.time() - t0) / dur)
+            e = 1 - (1 - a) ** 3
+            h = h0 + (target - h0) * e
+            if a >= 1:
+                self._anim = None
+                self.set_upper(None if target >= nat - 1 else target, save=save)
+                return
+            self.upper.pack_propagate(False)
+            self.upper.configure(height=int(h))
+            self._anim = self.root.after(12, step)
+        step()
 
     def set_user_mode(self, m):
-        if m is None:
-            self.st.pop("chat_size", None)
-        else:
-            self.st["chat_size"] = m
-        write_json(SETTINGS, self.st)
-        self.apply_size(self.size_for_height())
+        """더블클릭: 다 펼치기(자동)."""
+        self.animate_upper(self.upper_nat(), save=True)
 
     def on_resize(self, e=None):
         if e is not None and e.widget is not self.root:
@@ -855,19 +929,24 @@ class App:
         self.l_phase.configure(font=self.f(15 if mode != "chat" else 11, True))
         self.l_timer.configure(font=self.f(15 if mode != "chat" else 11, True))
         self.l_phase.pack_configure(pady=self.px(8 if mode != "chat" else 3))
-        before = dict(before=self.chat_fr)
+        up = dict(in_=self.upper)
+        # 아래쪽(버튼·안내)을 먼저 붙여 두면, 경계를 끌어 올릴 때 목록 → 직업 칸 순서로 부드럽게 가려짐 (버튼은 끝까지 남음)
+        self.act_fr.pack(side="bottom", fill="x", padx=self.px(10), pady=self.px(4 if mode != "chat" else 1), **up)
         if mode != "chat":
-            self.bar.pack(fill="x", padx=self.px(10), pady=(self.px(6), 0), **before)
-            self.role_fr.pack(fill="x", padx=self.px(10), pady=self.px(6), **before)
+            self.l_hint.pack(side="bottom", fill="x", padx=self.px(10), **up)
+            self.bar.pack(side="top", fill="x", padx=self.px(10), pady=(self.px(6), 0), **up)
+            self.role_fr.pack(side="top", fill="x", padx=self.px(10), pady=self.px(6), **up)
             self.l_role.configure(font=self.f(12 if big else 10, True))
             self.l_role.pack_configure(pady=(self.px(6), 0) if big else self.px(4))
             if big:
                 self.l_desc.pack(fill="x", padx=self.px(10), pady=(0, self.px(6)))
         if mode in ("big", "small"):
-            self.cv.pack(fill="x", padx=self.px(6), **before)
-        if mode != "chat":
-            self.l_hint.pack(fill="x", padx=self.px(10), **before)
-        self.act_fr.pack(fill="x", padx=self.px(10), pady=self.px(4 if mode != "chat" else 1), **before)
+            self.cv.pack(side="top", fill="x", padx=self.px(6), **up)
+        if getattr(self, "mini", False):
+            self.upper.pack_propagate(True)
+            self.upper.configure(height=0)
+        elif self.upper_h is not None:
+            self.root.after_idle(lambda: self.set_upper(self.upper_h))
         if mode == "chat":
             self.l_chat.pack_forget()
         elif not self.l_chat.winfo_ismapped():
@@ -2363,7 +2442,7 @@ class App:
                         ("▶", lambda: self.toggle_diff(1), SOFT, 1),
                         ("반말 " + ("ON" if self.host.banmal else "OFF"), self.toggle_banmal, SOFT, 1),
                         ("💣 " + ("ON" if self.host.bomb else "OFF"), self.toggle_bomb, SOFT, 1),
-                        ("🧤 티어판", self.show_stats, SOFT, 1)]
+                        ("🧤", self.show_stats, SOFT, 1), ("📚", self.open_kb, SOFT, 1)]
             else:
                 dd = f'{core.norm_diff((self.lobby or {}).get("diff", 4))}/7'
                 if self.my_ready:
@@ -2500,6 +2579,9 @@ class App:
             else:
                 side = "right" if "시작" in text else "left"
                 self.btn(fr, text, cmd, col, small=True).pack(side=side, padx=self.px(3))
+        if self.upper_h is not None and not self.mini:
+            self.root.after_idle(lambda: self.upper_h is not None and self.upper_h < self.upper_min()
+                                 and self.set_upper(self.upper_min()))
 
     # ------------------------------------------------ 🗳 투표판
     def popup(self, attr, title, w=460, h=600):
@@ -2537,6 +2619,39 @@ class App:
         tk.Label(f, text=text, bg=col, fg=fg, font=self.f(9, True)).pack(side="left", padx=(self.px(2), self.px(6)),
                                                                           pady=self.px(1))
         return f
+
+    def open_kb(self):
+        """📚 AI 노트: 지난 판들에서 쌓인 교훈 (방장 PC)."""
+        tk = self.tk
+        kb = core.KB(KBFILE)
+        d = kb.d
+        _, body = self.popup("kbwin", "📚 AI 노트", 470, 600)
+        tk.Label(body, text="📚 AI 노트", bg=BG, fg=TXT, font=self.f(14, True), anchor="w").pack(fill="x")
+        tk.Label(body, text=f"지금까지 {d['games']}판에서 배운 것 — 다음 판 AI 들이 추리할 때 참고해요 (사람별 습관은 안 적음)",
+                 bg=BG, fg=SUB, font=self.f(9), anchor="w", justify="left", wraplength=self.px(420)).pack(fill="x", pady=(0, self.px(8)))
+
+        def sec(title, items, empty):
+            tk.Label(body, text=title, bg=BG, fg=TXT, font=self.f(11, True), anchor="w").pack(fill="x", pady=(self.px(6), self.px(2)))
+            card = tk.Frame(body, bg=PANEL, highlightthickness=1, highlightbackground=LINE)
+            card.pack(fill="x")
+            for t in items or [empty]:
+                tk.Label(card, text=("•  " + t) if items else t, bg=PANEL, fg=TXT if items else SUB, font=self.f(9),
+                         anchor="w", justify="left", wraplength=self.px(410)).pack(fill="x", padx=self.px(10), pady=self.px(2))
+        w = d.get("wins", {})
+        sec("📊 판 결과", [f"시민 {w.get('시민', 0)}승 · 마피아 {w.get('마피아', 0)}승"] if d["games"] else [], "아직 기록이 없어요")
+        sec("🔎 통계로 본 패턴", kb.stat_lines(), "2판 이상 쌓이면 보여요")
+        ls = sorted(d.get("lessons", []), key=lambda x: -(x.get("s", 1) + .3 * x.get("n", 1)))
+        sec("💡 교훈 (Claude 가 판마다 정리 · 맞으면 점수↑ 틀리면 버림)",
+            [f"{x['t']}  (확인 {x.get('n', 1)}번)" for x in ls[:20]], "Claude 연결(API 키)된 방장 PC 에서 판이 끝나면 쌓여요")
+        sec("🙅 식상해서 피하는 말", kb.avoid(12), "아직 없어요")
+
+        def reset():
+            try:
+                os.remove(KBFILE)
+            except OSError:
+                pass
+            self.open_kb()
+        self.btn(body, "노트 비우기", reset, SOFT, small=True).pack(anchor="e", pady=self.px(10))
 
     def open_votes(self):
         """🗳 투표판: 날짜별로 누가 누구를 찍었는지 · 찬반 · 결과."""

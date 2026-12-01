@@ -1450,8 +1450,12 @@ class Desk:
                      center=center)
         for a in avs:
             self.draw(a, now)
-        self.draw_extra(now)
-        self.draw_ghost(now)
+        if getattr(self, "muted", False):                 # 🗕 간소화: 폭탄·룰렛·감옥·유령 등 바탕화면 효과 전부 숨김
+            for k in list(self.extra):
+                self._xhide(k)
+        else:
+            self.draw_extra(now)
+            self.draw_ghost(now)
         if getattr(self, "muted", False) and self.cur:
             self.cur["dimw"].destroy()
             self.cur["text"].destroy()

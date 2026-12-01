@@ -7,6 +7,7 @@
 """
 import json
 import math
+import os
 import queue
 import time
 import random
@@ -835,6 +836,19 @@ TEMPER = {
 }
 DEFAULT_TEMPER = dict(sens=.5, low="calm", high="snap", cap=2, sorry=.3, sulk=False, side="none")
 
+QUIRK = {                                                   # 캐릭터별 말버릇 (기본 대사에 가끔 섞임)
+    "민재": dict(pre=["ㅋㅋ ", "아 "], post=[" ㅋㅋㅋ", " ㅋㅋ", " 개웃기네"]),
+    "지은": dict(pre=["헐 ", "어머 "], post=[" ㅠㅠ", " ㅎㅎ", "!!"]),
+    "도윤": dict(pre=["... "], post=["..", "."]),
+    "유나": dict(pre=["어 ", "음 "], post=["?!", " ㅎㅎ"]),
+    "태호": dict(pre=["자자 ", "에이 "], post=[" ㅋㅋ", " 하하"]),
+    "하린": dict(pre=["흠 ", "잠깐 "], post=["?", " 수상해"]),
+    "지훈": dict(pre=["아니 ", "딱 봐도 "], post=["", "."]),
+    "서연": dict(pre=["정리하면 ", "일단 "], post=["."]),
+    "현우": dict(pre=["자 ", "그러니까 "], post=[""]),
+    "수빈": dict(pre=["저.. ", "음 "], post=["..", " ㅠ"]),
+}
+
 SWEAR_LV = {"민재": 2, "하린": 2, "태호": 2, "지훈": 2,      # 2: 흥분하면 급발진하듯 자주 / 1: 가끔
             "현우": 1, "서연": 1, "지은": 1, "승민": 1, "다은": 1}
 HOT_PRE = {"ban": ["아 씨 ", "아오 ", "젠장, ", "아 놔 ", "에라이 ", "이씨 "],
@@ -1386,6 +1400,8 @@ class Game:
         self.news_pending = []                               # 밤·아침에 생긴 공지 → 낮 시작하면 반응
         self.big_mode = "key"                                # key | half | all  (Sonnet 쓰는 범위)
         self.free_talk = True                                # Claude 가 흐름을 읽고 직접 말 만들기 (규칙은 제안만)
+        self.kb, self.lesson_writer, self._kbw = None, None, None   # 📚 지식 베이스 (방장이 판 시작 때 넣어 줌)
+        self.kb_note = []                                    # 교훈 정리 끝 알림 (스레드 → tick 에서 공지)
         self.usage = dict(sonnet=[0, 0, 0], haiku=[0, 0, 0], template=0, fallback=0)   # 횟수, 입력토큰, 출력토큰
         self.pair = {}                                       # 사람 → (최근에 주고받은 AI, 시각): 이름 없이 이어 말해도 그 AI 가 받음
         self.hbuf = {}                                       # 사람이 끊어 보내는 말 모으기
@@ -1630,6 +1646,8 @@ class Game:
     # ------------------------------------------------ 진행
     def tick(self, now):
         self.now = now
+        while self.kb_note:
+            self.sys(self.kb_note.pop(0))
         while True:
             try:
                 pid, text, scope, kind, ph, day, intent, *rest = self.inbox.get_nowait()
@@ -2339,6 +2357,64 @@ class Game:
             self.sys(f"💼 {p.name}님 퇴사 성공! 월급루팡이 혼자 승리했습니다. (게임은 계속돼요)")
         self._news("killed" if why == "mafia" else "executed", pid)
 
+    # ------------------------------------------------ 🗣 기본 대사도 사람처럼 (Claude 없을 때·늦을 때)
+    def humanize(self, pid, text, intent="", scope="all"):
+        """정해진 문장에 사람 같은 군말·말끝을 조금씩 섞어 매번 다르게."""
+        p = self.players.get(pid)
+        if not p or not text or scope not in ("all", "dead", "mafia") or intent.startswith(("ev_", "self_intro")) \
+                or len(text) > 40 or "\n" in text:
+            return text
+        r = self.rng.random()
+        if r > .45:
+            return text
+        ban = self.speech(pid) == "ban"
+        q = QUIRK.get(p.persona, {})
+        pre = q.get("pre", []) + (["아니 근데 ", "음 ", "근데 ", "솔직히 ", "아 ", "잠깐만 "] if ban else
+                                  ["아니 근데 ", "음.. ", "근데 ", "솔직히 ", "아 ", "잠깐만요 "])
+        post = q.get("post", []) + [" ㅋㅋ", "..", " ㄹㅇ" if ban else "", "~"]
+        t = text
+        if r < .2 and not re.match(r"^(아니|음|근데|솔직히|아 |잠깐|헐|ㅋ)", t):
+            t = self.rng.choice(pre) + t
+        elif r < .38 and not re.search(r"(ㅋ|ㅠ|ㅎ|\.\.|~)$", t):
+            t = t.rstrip(".") + self.rng.choice([x for x in post if x] or [".."])
+        elif r < .45 and len(t) > 8 and "?" in t:
+            t = t.replace("?", "??", 1)
+        return t
+
+    # ------------------------------------------------ 📚 지식 베이스
+    def kb_weights(self):
+        if not self.kb:
+            return {}
+        if self._kbw is None:
+            self._kbw = self.kb.ev_mult()
+        return self._kbw
+
+    def kb_lines(self):
+        if not self.kb:
+            return []
+        if not hasattr(self, "_kbl"):
+            self._kbl = self.kb.stat_lines() + self.kb.lesson_lines()
+        return self._kbl
+
+    def _kb_finish(self):
+        """판 끝(직업 공개 전): 통계 쌓고, Claude 가 있으면 교훈 정리."""
+        kb = self.kb
+        if not kb:
+            return
+        summ = kb.update_from(self)
+        if not self.lesson_writer:
+            kb.save()
+            return
+        existing = [x["t"] for x in kb.d.get("lessons", [])]
+
+        def done(r):
+            if r:
+                kb.add_lessons(r.get("new", []), r.get("good", []), r.get("bad", []))
+                if r.get("new"):
+                    self.kb_note.append("📚 이번 판에서 배운 것: " + " / ".join(r["new"][:3]))
+            kb.save()
+        self.lesson_writer(summ, existing, done)
+
     # ------------------------------------------------ 🏅 보상 · 👻 유령
     def _ab(self, pid, pts):
         if pid in self.players and pts:
@@ -2636,6 +2712,10 @@ class Game:
             return False
         self.phase, self.deadline = "end", self.now
         self.version += 1
+        try:
+            self._kb_finish()
+        except Exception:
+            pass
         self.sys(("🎉 시민 팀 승리! 마피아를 모두 찾아냈습니다." if self.winner == "시민"
                   else "😈 마피아 팀 승리! 마피아가 마을을 장악했습니다."))
         self.sys("직업 공개: " + ", ".join(f"{p.name}={p.role}" for p in self.players.values()))
@@ -3441,7 +3521,7 @@ class Game:
                 if free and not said and why == "filtered:pass" and intent not in MUST_SAY and not self.critical():
                     return                                      # 할 말 없다고 하면 굳이 기본 대사로 채우지 않음
                 # 실패·늦음·걸러짐 → 기본 대사로 (조용해지지 않게)
-                self.inbox.put((pid, said or text, scope, kind, phase, day, intent, to))
+                self.inbox.put((pid, said or self.humanize(pid, text, intent, scope), scope, kind, phase, day, intent, to))
             self.stylist(req, cb)
             self.schedule(wait or (11 if big else 8), lambda: cb(None))
             return
@@ -3451,7 +3531,7 @@ class Game:
         self.ai_log.append(dict(t=round(self.now, 1), day=day, ph=phase, who=p.name, intent=intent, src=src,
                                 x=text.replace("\n", " / ")))
         self.usage["template" if src == "template" else "fallback"] += 1
-        self.inbox.put((pid, text, scope, kind, phase, day, intent, to))
+        self.inbox.put((pid, self.humanize(pid, text, intent, scope), scope, kind, phase, day, intent, to))
 
     def decide(self, pid, kind, x=None, cands=(), fallback=None, wait=8, mafia_chat=False):
         """투표·찬반·밤 능력을 Claude 가 판단. 답이 없거나 이상하면 fallback(규칙)으로."""
@@ -3615,7 +3695,8 @@ class Game:
                     roles=sorted({q.role for q in self.players.values()}),
                     memo=[f"{d_}일 {ph_}: {m_}" for d_, ph_, m_ in (b.memos[-6:] if b else [])],
                     fmt={"vote_decide": "vote", "judge_decide": "judge", "night_decide": "night"}.get(intent, "chat"),
-                    ability=ROLE_INFO.get(p.role, ("", ""))[1])
+                    ability=ROLE_INFO.get(p.role, ("", ""))[1],
+                    lessons=self.kb_lines(), avoid=self.kb.avoid() if self.kb else [])
 
     def _hot(self, o):
         """흥분한 순간(몰림·반박·결정적 순간) → 비속어 쓰는 캐릭터는 가끔 급발진 한마디를 붙임 (약한 것만)."""
@@ -4410,6 +4491,9 @@ class Brain:
         if t in cl and len(cl) >= 2:
             out.append((2.0, "claim", None, g.day))
         out = [e for e in out if (e[1] in TOWNISH) == townish]
+        km = g.kb_weights()
+        if km:
+            out = [(w_ * km.get(k_, 1.0), k_, v_, d_) for w_, k_, v_, d_ in out]   # 📚 지난 판들 적중률 반영
         lw = LENS.get(self.p.persona, ("", {}))[1]
         recent = {(tt, k) for tm, tt, k, who in g.ev_said if g.now - tm < 70 and who != self.id}
         out = [e for e in out if (t, e[1]) not in recent or e[1] == "exposed"]
@@ -5303,6 +5387,223 @@ FMT_CHAT = ('형식: JSON 한 줄만, 설명·생각 과정 없이. 반드시 sa
 SAY_PREFIX = '{"say":"'
 
 
+def similar(a, b, th=.6):
+    """글자 두 개씩 묶어 겹치는 비율 (교훈 중복 거르기)."""
+    A = {a[i:i + 2] for i in range(len(a) - 1)}
+    B = {b[i:i + 2] for i in range(len(b) - 1)}
+    return bool(A and B) and len(A & B) / len(A | B) >= th
+
+
+# ---------------------------------------------------------------- 📚 지식 베이스: 판이 끝날 때마다 교훈을 쌓아 다음 판 AI 가 참고
+EV_LABEL = {"voted_town": "시민 확정자에게 투표했던 사람", "voted_mafia": "마피아로 드러난 사람에게 투표한 사람",
+            "judged_town": "시민 확정자 처형에 찬성한 사람", "saved_mafia": "마피아 처형에 반대한 사람",
+            "accused_town": "시민 확정자를 몰았던 사람", "info_acc": "죽은 경찰·기자가 죽기 전에 의심한 사람",
+            "victim_acc": "밤에 죽은 사람이 죽기 전에 의심한 사람", "police_said": "진짜 경찰이 마피아라고 한 사람",
+            "abstain": "전날 기권한 사람", "push": "여럿에게 몰린 사람", "quiet": "말이 거의 없던 사람",
+            "claim": "경찰 주장이 겹친 사람"}
+
+
+class KB:
+    """게임 전반 교훈만 (사람별 습관 X). 방장 PC 의 kb.json 에 쌓임."""
+
+    def __init__(self, path=None):
+        self.path = path
+        self.d = dict(games=0, wins={"시민": 0, "마피아": 0}, ev={}, claim=[0, 0], fake_claim=[0, 0],
+                      day1_acc=[0, 0], lessons=[], recent=[], phrases={})
+        if path:
+            try:
+                with open(path, encoding="utf-8") as f:
+                    got = json.load(f)
+                if isinstance(got, dict):
+                    self.d.update(got)
+            except Exception:
+                pass
+
+    def save(self):
+        if not self.path:
+            return
+        try:
+            os.makedirs(os.path.dirname(self.path), exist_ok=True)
+            tmp = self.path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(self.d, f, ensure_ascii=False, indent=1)
+            os.replace(tmp, self.path)
+        except Exception:
+            pass
+
+    @staticmethod
+    def rate(hv):
+        h, n = hv
+        return (h + 1) / (n + 2)                              # 표본 적을 땐 50%로 당겨 둠
+
+    def ev_mult(self):
+        """근거 종류별 실제 적중률 → 규칙 엔진 무게 배수 (0.7~1.35)."""
+        out = {}
+        for k, hv in self.d.get("ev", {}).items():
+            if hv[1] >= 6:
+                r = self.rate(hv)
+                if k in TOWNISH:                                # '시민 같아 보이는' 근거는 마피아가 아니었던 비율이 적중
+                    r = 1 - r
+                out[k] = max(.7, min(1.35, .55 + r))
+        return out
+
+    def stat_lines(self):
+        d, out = self.d, []
+        if d["games"] < 2:
+            return out
+        if d["claim"][1] >= 3:
+            out.append(f"'경찰이다'라고 주장한 사람 중 진짜 경찰은 {int(self.rate(d['claim']) * 100)}% "
+                       f"({d['claim'][0]}/{d['claim'][1]})")
+        if d["day1_acc"][1] >= 5:
+            out.append(f"첫날 남을 의심·몰았던 사람이 마피아 편이었던 비율 {int(self.rate(d['day1_acc']) * 100)}% "
+                       f"({d['day1_acc'][0]}/{d['day1_acc'][1]})")
+        bh, bn = d.get("base", [0, 0])
+        base = bh / bn if bn else .3                       # 아무나 골랐을 때 마피아 편일 확률
+        evs = sorted(((self.rate(hv), k, hv) for k, hv in d.get("ev", {}).items()
+                      if hv[1] >= 6 and k in EV_LABEL and k not in TOWNISH), reverse=True)
+        for r, k, hv in evs:
+            if r >= base + .15:
+                out.append(f"{EV_LABEL[k]} → 마피아 편이었던 비율 {int(r * 100)}% (평균 {int(base * 100)}%보다 높음, 강한 근거)")
+            elif r <= base - .1 and hv[1] >= 10:
+                out.append(f"{EV_LABEL[k]} → 마피아 편 {int(r * 100)}%뿐 (평균 {int(base * 100)}%보다 낮음, 이것만으로 몰지 말 것)")
+        return out[:6]
+
+    def lesson_lines(self, n=6):
+        ls = sorted(self.d.get("lessons", []), key=lambda x: -(x.get("s", 1) + .3 * x.get("n", 1)))
+        return [x["t"] for x in ls[:n] if x.get("s", 1) > 0]
+
+    def avoid(self, n=8):
+        ph = sorted(self.d.get("phrases", {}).items(), key=lambda kv: -kv[1])
+        return [k for k, c in ph[:n] if c >= 3]
+
+    def add_lessons(self, new=(), good=(), bad=()):
+        ls = self.d.setdefault("lessons", [])
+        for i in good:
+            if 0 <= i < len(ls):
+                ls[i]["s"] = ls[i].get("s", 1) + 1
+                ls[i]["n"] = ls[i].get("n", 1) + 1
+        for i in bad:
+            if 0 <= i < len(ls):
+                ls[i]["s"] = ls[i].get("s", 1) - 1.5
+        for t in new:
+            t = re.sub(r"\s+", " ", str(t)).strip()[:90]
+            if len(t) >= 8 and not any(similar(t, x["t"]) for x in ls):
+                ls.append(dict(t=t, s=1.0, n=1, at=self.d["games"]))
+        ls[:] = [x for x in ls if x.get("s", 1) > -1]
+        ls.sort(key=lambda x: -(x.get("s", 1) + .3 * x.get("n", 1)))
+        del ls[40:]
+
+    def update_from(self, g):
+        """판이 끝난 직후 (직업 공개 전) 호출: 통계 누적 + 판 요약 반환."""
+        d = self.d
+        d["games"] += 1
+        if g.winner in d["wins"]:
+            d["wins"][g.winner] += 1
+        maf = {p.id for p in g.players.values() if p.role in MAFIA_TEAM}
+        bs = d.setdefault("base", [0, 0])
+        bs[0] += len(maf)
+        bs[1] += len(g.players)
+        b = next(iter(g.brains.values()), None)
+        if b:
+            for p in g.players.values():
+                try:
+                    evs = b.evidence(p.id, 99) + b.evidence(p.id, 99, townish=True)
+                except Exception:
+                    evs = []
+                for e in {e[1] for e in evs}:
+                    hv = d["ev"].setdefault(e, [0, 0])
+                    hv[0] += p.id in maf
+                    hv[1] += 1
+        seen = set()
+        for c in g.claims:                                    # (day, 주장한 사람, 대상, 결과)
+            if c[1] in seen:
+                continue
+            seen.add(c[1])
+            d["claim"][0] += g.players[c[1]].role == "경찰"
+            d["claim"][1] += 1
+        acc1 = {a for dd, k, a, x, _ in g.talk_log if dd <= 1 and k == "acc"}
+        for a in acc1:
+            d["day1_acc"][0] += a in maf
+            d["day1_acc"][1] += 1
+        cnt = {}
+        for m in g.chat:                                      # AI 끼리 자주 쓴 말 → 다음 판엔 피하게
+            if m["k"] == "say" and m["w"] in g.brains:
+                x = m["x"]
+                for p in g.players.values():
+                    x = x.replace(p.name, "○○")
+                x = re.sub(r"[.!?~ㅋㅎㅠ\s]+$", "", x).strip()
+                if 4 <= len(x) <= 24:
+                    cnt[x] = cnt.get(x, 0) + 1
+        ph = d.setdefault("phrases", {})
+        for x, c in cnt.items():
+            if c >= 2:
+                ph[x] = ph.get(x, 0) + c
+        if len(ph) > 120:
+            for k, _ in sorted(ph.items(), key=lambda kv: kv[1])[:len(ph) - 100]:
+                ph.pop(k, None)
+        summ = self.game_summary(g, maf)
+        d["recent"] = (d.get("recent", []) + [summ[:400]])[-5:]
+        return summ
+
+    @staticmethod
+    def game_summary(g, maf):
+        """교훈 뽑기용 판 요약 (이름은 직업으로 바꿔 일반화)."""
+        tag = {p.id: f"{p.name}({p.role})" for p in g.players.values()}
+        lines = [f"결과: {g.winner} 승리, {g.day}일째에 끝남, {len(g.players)}인, 난이도 {g.diff}",
+                 "직업: " + ", ".join(tag.values())]
+        for m in g.chat:
+            if m["k"] == "sys" and m.get("sc") == "all" and m["x"][:1] in ("💀", "⚖", "📰", "💉", "🪖", "📢", "⛪", "💕", "👻", "💼"):
+                lines.append(m["x"][:80])
+        vl = {}
+        for dd, v, x in g.vote_log:
+            vl.setdefault(dd, []).append(f"{tag.get(v, v)}→{tag.get(x, '기권') if x else '기권'}")
+        for dd in sorted(vl):
+            lines.append(f"{dd}일 투표: " + ", ".join(vl[dd])[:300])
+        for c in g.claims[:6]:
+            lines.append(f"{c[0]}일 경찰 주장: {tag.get(c[1])} 가 {tag.get(c[2])} = {c[3]}")
+        acc = [f"{dd}일 {tag.get(a)}→{tag.get(x)}" for dd, k, a, x, _ in g.talk_log if k == "acc"][:14]
+        if acc:
+            lines.append("의심 흐름: " + ", ".join(acc))
+        return "\n".join(lines)[:3500]
+
+
+def make_lesson_writer(api_key, model="claude-sonnet-5-5"):
+    """판 요약 → 다음 판에 쓸 일반 교훈 (Claude). cb(dict(new=[], good=[], bad=[])) / 실패 시 cb(None)."""
+    api_key = clean_key(api_key)
+    import threading
+    import urllib.request
+
+    def write(summary, existing, cb):
+        def run():
+            try:
+                old = "\n".join(f"{i}. {t}" for i, t in enumerate(existing)) or "(없음)"
+                system = ("당신은 마피아 게임 코치입니다. 끝난 판의 기록을 보고, 다음 판의 AI 플레이어들이 추리할 때 참고할 "
+                          "'일반적인 교훈'을 뽑습니다. 특정 사람 이름·습관은 쓰지 말고 직업·행동 패턴으로만 일반화하세요. "
+                          "한 줄 60자 안쪽, 구체적이고 실전에서 바로 쓸 수 있게 (예: '경찰 주장이 둘이면 늦게 나온 쪽이 가짜인 경우가 많았다').")
+                user = (f"[이번 판 기록]\n{summary}\n\n[지금까지 쌓인 교훈 (번호)]\n{old}\n\n"
+                        "이번 판에서 맞아떨어진 기존 교훈 번호(good), 이번 판과 어긋난 번호(bad), 새로 배운 교훈 1~3개(new)를 JSON 한 줄로:\n"
+                        '{"good":[0],"bad":[],"new":["..."]}')
+                body = json.dumps({"model": model, "max_tokens": 400, "system": system,
+                                   "messages": [{"role": "user", "content": user}]}).encode("utf-8")
+                rq = urllib.request.Request("https://api.anthropic.com/v1/messages", data=body, headers={
+                    "x-api-key": api_key, "anthropic-version": "2023-06-01", "content-type": "application/json"})
+                with urllib.request.urlopen(rq, timeout=30) as f:
+                    out = json.loads(f.read().decode("utf-8"))
+                txt = "".join(b.get("text", "") for b in out.get("content", []) if b.get("type") == "text")
+                m = re.search(r"\{.*\}", txt, re.S)
+                r = json.loads(m.group(0)) if m else None
+                if isinstance(r, dict):
+                    cb(dict(new=[str(x) for x in r.get("new", [])][:3],
+                            good=[int(x) for x in r.get("good", []) if str(x).lstrip("-").isdigit()],
+                            bad=[int(x) for x in r.get("bad", []) if str(x).lstrip("-").isdigit()]))
+                else:
+                    cb(None)
+            except Exception:
+                cb(None)
+        threading.Thread(target=run, daemon=True).start()
+    return write
+
+
 def make_claude_stylist(api_key, model="claude-haiku-5-5", model_big=None):
     """AI 대사를 Claude 로 만든다 (페르소나 말투 + 게임 상황 반영). 실패하면 기본 문장.
     stylist.status 에 마지막 상태(ok/오류)를 남겨 방장 화면에 알릴 수 있다."""
@@ -5353,6 +5654,15 @@ def make_claude_stylist(api_key, model="claude-haiku-5-5", model_big=None):
                   f"비밀 정보: 당신의 진짜 직업은 '{req['role']}'({team}). {strat}\n"
                   + (f"마피아 동료: {', '.join(req['mates'])}\n" if req["mates"] else "")
                   + (rules_text(req["roles"]) if req.get("roles") else RULES) + "\n"
+                  + (("[지난 판들에서 쌓인 교훈 — 참고만. 이번 판에 실제로 나온 사실이 항상 우선]\n- " + "\n- ".join(req["lessons"]) + "\n")
+                     if req.get("lessons") else "")
+                  + (("[식상한 말 — 지난 판들에서 AI 들이 너무 자주 써서 피할 것]: " + " / ".join(req["avoid"]) + "\n")
+                     if req.get("avoid") else "")
+                  + "[사람처럼 말하기]\n"
+                  "- 정해진 문장 틀 말고 진짜 단톡방 직장인처럼. 같은 뜻도 매번 다른 단어·어순으로.\n"
+                  "- 구어체 자연스럽게: '아니 근데', '솔직히', '음..', 'ㄹㅇ', 'ㅇㅇ', 'ㅋㅋ', '헐', '잠깐만' 같은 말을 상황 맞게 (매번 X).\n"
+                  "- 문장 조각·말줄임·되묻기 OK. 보고서체('판단됩니다', '근거로 볼 때', '가능성이 높습니다') 금지.\n"
+                  "- 이름으로 시작하는 말 연달아 쓰지 않기. 감정(억울, 확신, 의심, 장난)이 말투에 묻어나게.\n"
                   "[출력] JSON 한 줄만. say 에는 채팅창에 그대로 올라갈 대사(상황 설명·지시문·글자 수 표기 금지).\n"
                   "[말하는 법]\n"
                   "- 단톡처럼 주고받기. 맞장구·되묻기는 짧게. 의심·반박·추리는 근거를 붙여 한두 문장으로 제대로.\n"

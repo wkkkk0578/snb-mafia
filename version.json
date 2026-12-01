@@ -1,11 +1,11 @@
 {
- "version": 29,
- "note": "↩ 답장 기능 + 채팅창 크기 조절 막대",
+ "version": 30,
+ "note": "📚 AI 노트(판마다 교훈이 쌓여 AI가 점점 똑똑해짐) + 사람 같은 말투 + 부드러운 채팅창 크기 조절 + 간소화 시 바탕화면 효과 끔",
  "files": {
-  "mafia.py": "0c72223233d7a7434312b4ac9953a49e5cee91f7099dd0b3872fc58507f2e250",
-  "mafia_core.py": "ef95fc875aceb4232f3bcfcd63272fc423788300fc4925df4df612a001c764e1",
-  "desk.py": "3eb41f4fd81b7347d293a6510eee7739f1c276e1e5a3995cc071b0d0a77ad44b",
+  "mafia.py": "1ea589cabd1507b6f40fada24f77b8b1b7b9eab43490107f48577e32e35121c4",
+  "mafia_core.py": "da1f1eeb27cf1da46f44309d86ad710521cefb51ca15970b66d089832d081626",
+  "desk.py": "bb06b1aa3a32c37c0e2cf9805d19b1cf36bac97768a02b9250729252240499c2",
   "launcher.py": "15435bfff37e642829c67a8b2482b04b2d375d8240eaa7489ff8de4efeb4cd37",
-  "안내.txt": "c335c60a10a843330ac3fec85000b2244a0fc73d696500a5a47dffded8afd78a"
+  "안내.txt": "db546ad5bcecb2cc607512e30468937ae33194662604bc7627fbe6ffa04935bb"
  }
 }
