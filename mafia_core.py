@@ -67,8 +67,27 @@ TIERS = [
 ]
 TIER = {k: dict(key=k, name=n, color=c, rate=r, games=g) for k, n, c, r, g in TIERS}
 PLACEMENT = 5
-DIFFS = ("하", "중", "상")
-DIFF_DESC = {"하": "AI 가 순하고 감으로 말해요", "중": "추리형 AI 2명 이상 + 근거 있는 말", "상": "전원 추리형 · 뾰족한 AI, 전부 Sonnet"}
+DIFFS = (1, 2, 3, 4, 5, 6, 7)                               # 난이도 1(쉬움) ~ 7(어려움)
+DIFF_DESC = {1: "아주 순한 AI · 감으로 막 찍어요", 2: "순한 AI 위주 · 추리형은 많아야 1명",
+             3: "보통보다 살짝 느슨 · 가끔 기권", 4: "추리형 AI 2명 이상 + 근거 있는 말",
+             5: "추리형 더 많이 · 덜 흔들림", 6: "전원 추리형 · 뾰족한 AI, 전부 Sonnet",
+             7: "최강: 전원 추리형 · 감 거의 없이 근거로만 · 기권 거의 없음"}
+DIFF_OLD = {"하": 2, "중": 4, "상": 6}
+
+
+def norm_diff(d):
+    """옛 '하/중/상' 이나 문자열 숫자도 1~7 로."""
+    if d in DIFF_OLD:
+        return DIFF_OLD[d]
+    try:
+        return max(1, min(7, int(d)))
+    except (TypeError, ValueError):
+        return 4
+
+
+def diff_band(d):
+    d = norm_diff(d)
+    return "하" if d <= 2 else ("상" if d >= 6 else "중")
 
 
 def tier_of(games, wins):
@@ -816,13 +835,20 @@ TEMPER = {
 }
 DEFAULT_TEMPER = dict(sens=.5, low="calm", high="snap", cap=2, sorry=.3, sulk=False, side="none")
 
-SWEAR_LV = {"민재": 1, "하린": 1, "태호": 1, "지훈": 1}      # 가벼운 비속어를 가끔 쓰는 캐릭터
+SWEAR_LV = {"민재": 2, "하린": 2, "태호": 2, "지훈": 2,      # 2: 흥분하면 급발진하듯 자주 / 1: 가끔
+            "현우": 1, "서연": 1, "지은": 1, "승민": 1, "다은": 1}
+HOT_PRE = {"ban": ["아 씨 ", "아오 ", "젠장, ", "아 놔 ", "에라이 ", "이씨 "],
+           "jon": ["아 씨 ", "아오 ", "아 진짜 ", "젠장, ", "아 놔 "]}
+HOT_POST = {"ban": [" 아오 빡쳐", " 개오바네", " 미치겠네 진짜", " 열받네"],
+            "jon": [" 아 열받네요", " 개오바예요", " 미치겠네요 진짜"]}
+HOT_INTENTS = ("defend", "accuse", "accuse_reason", "counter", "why", "doubt", "press", "demand", "last_defense",
+               "fu_challenge", "ans_case", "claim_mafia", "lean_change")
 STRONG_SWEAR_RE = re.compile(r"(시발|씨발|씨빨|ㅅㅂ|ㅆㅂ|ㅅ\s?ㅂ|병신|ㅂㅅ|븅신|좆|ㅈ같|존나|ㅈㄴ|개새|새끼|꺼져|닥쳐|닥치|"
                              r"지랄|ㅈㄹ|등신|또라이|미친놈|미친년|ㄲㅈ|ㄷㅊ|엿 ?먹)")
 LIGHT_J = {
-    "react": ["아 씨..", "미쳤네요 ㅋㅋ", "헐 개웃겨"],
-    "accuse": ["{x}님 개수상한데요", "아 씨 {x}님 좀 이상해요"],
-    "defend": ["아 씨 저 아니라고요", "개억울하네요 진짜"],
+    "react": ["아 씨..", "미쳤네요 ㅋㅋ", "헐 개웃겨", "아오 진짜", "와 이건 개오바"],
+    "accuse": ["{x}님 개수상한데요", "아 씨 {x}님 좀 이상해요", "아오 {x}님 진짜 수상해요"],
+    "defend": ["아 씨 저 아니라고요", "개억울하네요 진짜", "아오 미치겠네 저 아니에요"],
     "why": ["뭔 소리예요 ㅋㅋ", "아 씨 왜요?"],
     "fu_challenge": ["그건 좀 개억지 아니에요?"],
     "tp_snap2": ["아 씨 말 좀 가려서 하세요", "아 빡치네 진짜"],
@@ -830,9 +856,9 @@ LIGHT_J = {
     "tp_counter2": ["개찔리나 보네요 ㅋㅋ"],
 }
 LIGHT_B = {
-    "react": ["아 씨 ㅋㅋ", "미쳤다 ㅋㅋ", "헐 개웃겨", "아 놔"],
-    "accuse": ["{x} 개수상한데", "아 씨 {x} 좀 이상해"],
-    "defend": ["아 씨 나 아니라고", "개억울하네 진짜"],
+    "react": ["아 씨 ㅋㅋ", "미쳤다 ㅋㅋ", "헐 개웃겨", "아 놔", "아오 열받아", "에라이"],
+    "accuse": ["{x} 개수상한데", "아 씨 {x} 좀 이상해", "아오 {x} 딱 봐도 수상하잖아"],
+    "defend": ["아 씨 나 아니라고", "개억울하네 진짜", "아오 미치겠네 나 아니라니까"],
     "why": ["뭔 소리야 ㅋㅋ", "아 씨 왜?"],
     "fu_challenge": ["그건 좀 개억지 아님?"],
     "tp_snap2": ["아 씨 말 좀 가려서 해", "아 빡치네 진짜"],
@@ -1294,10 +1320,10 @@ class Game:
     """방장 PC에서 도는 한 판. tick(now) 를 주기적으로 부르면 시간에 따라 진행된다."""
 
     def __init__(self, members, now=0.0, rng=None, times=None, reveal_on_death=True, stylist=None, off=(),
-                 banmal=True, history=None, bomb=True, test=None, diff="중"):
+                 banmal=True, history=None, bomb=True, test=None, diff=4):
         """members: [{"id","name","ai":bool,"persona":이름 or None}]"""
         self.rng = rng or random.Random()
-        self.diff = diff if diff in DIFFS else "중"
+        self.diff = norm_diff(diff)
         self.times = dict(TIMES, **(times or {}))
         self.reveal_on_death = reveal_on_death
         self.stylist = stylist           # fn(request_dict, callback(text)) — 다른 스레드에서 callback 가능
@@ -1382,7 +1408,7 @@ class Game:
         self.brains = {pid: Brain(self, pid) for pid in self.order if self.players[pid].ai}
         for b in self.brains.values():
             base = STYLES.get(b.p.persona, DEFAULT_STYLE)["skill"]
-            b.p.tier = "star" if (self.diff == "상" and base >= 4) else ai_tier(min(3, b.style["skill"]) if base < 4 else 4, "중")
+            b.p.tier = "star" if (self.diff >= 6 and base >= 4) else ai_tier(min(3, b.style["skill"]) if base < 4 else 4, "중")
         self.sys("🎲 게임 시작! 이번 판 직업: " + roles_text(self.role_list) + f" — 총 {len(members)}명")
         self.lovers = [p.id for p in self.players.values() if p.role == "연인"]
         self.lover_used = self.priest_used = self.hr_used = False
@@ -2027,13 +2053,13 @@ class Game:
         o = min(ready, key=rank)
         cont = o.get("part", 0) and o["pid"] == getattr(self, "_last_ai_pid", None)
         # 대답·해명은 1.2초만 띄우면 끼어들 수 있고, 잡담은 정해진 순번(2.5~4초 간격)을 기다림
-        if now < (self.ai_post_t + 1.2 if (o["prio"] == 0 or cont) else self.next_ai_slot):
+        if now < (self.ai_post_t + 1.8 if (o["prio"] == 0 or cont) else self.next_ai_slot):
             return
         self.outq.remove(o)
         sib = lambda: setattr(self, "outq", [x for x in self.outq if not (x["pid"] == o["pid"] and x["born"] == o["born"])])
         silent = now - max(getattr(self, "_last_say", 0), self.start) > 9
         if o["prio"] == 1 and o.get("part", 0) == 0 and not silent:
-            if now - self.ai_last.get(o["pid"], -99) < (8 if self.free_talk and self.stylist else 9):
+            if now - self.ai_last.get(o["pid"], -99) < (9 if self.free_talk and self.stylist else 10):
                 return sib()                                    # 같은 AI 잡담은 9초에 한 번 (둘째 마디도 같이 버림)
             if self.too_similar(o["text"], o["pid"]):
                 return sib()                                    # 방금 나온 말과 비슷하면 버림
@@ -2048,12 +2074,13 @@ class Game:
         self._last_ai_pid = o["pid"]
         # 분위기: 첫날은 탐색이라 느긋하게, 사망 뒤엔 조금 빠르게, 짧은 리액션 뒤엔 바로 다음 말
         mood = 1.25 if self.day <= 1 else (0.9 if any(not p.alive for p in self.players.values()) else 1.0)
-        gap = (2.2 + len(o["text"]) * 0.04 + self.rng.uniform(0, 1.6)) * mood
+        gap = (2.8 + len(o["text"]) * 0.055 + self.rng.uniform(0, 1.6)) * mood   # 읽을 틈 (흥분해도 너무 빠르지 않게)
         if self.free_talk and self.stylist:
             gap *= .92                                          # Claude 응답 대기가 있어서 순번만 살짝 당김
         if len(o["text"]) <= 6:
-            gap *= .7
+            gap *= .8
         self.next_ai_slot = now + gap
+        o["text"] = self._hot(o)
         self._part = o.get("part", 0)
         self._ai_post(o["pid"], o["text"], o["scope"], o["kind"], o.get("to"))
         self._part = 0
@@ -2456,8 +2483,8 @@ class Game:
         kind = "safe" if kind == "safe" else "sus"
         self.whispers.append((self.day, pid, target, kind))
         tn = self.name(target)
-        line = f"「{tn}님 쪽을 보세요…」" if kind == "sus" else f"「{tn}님은… 믿어도 돼요」"
-        self.sys(f"👻 어디선가 속삭임이 들립니다… {line}")
+        line = f"「{tn}님이 수상해요… 의심해 보세요」" if kind == "sus" else f"「{tn}님은 믿어도 돼요… 시민 같아요」"
+        self.sys(f"👻 어디선가 유령의 속삭임이 들립니다… {line} (죽은 마피아의 거짓말일 수도 있어요)")
         self.post("sys", f"👻 {p.name}님이 속삭임을 보냈어요: {line}", scope="dead")
         for b in self._live_brains():
             b.on_whisper(target, kind)
@@ -2939,19 +2966,52 @@ class Game:
         who = [t for t in named if t in self.brains and self.players[t].alive]
         if not who and any(not self.players[t].ai for t in named):
             return                                        # 사람이 사람에게 한 말 → AI 는 끼어들지 않음
-        pr = self.pair.get(pid)
-        if not who and not named and pr and self.now - pr[1] < 25 and pr[0] in self.brains \
-                and self.players[pr[0]].alive and pr[0] not in self.jailed \
-                and not re.search(r"다들|여러분|모두|얘들아|너네", text) \
-                and ("?" in text or CHALLENGE_RE.search(text) or self.rng.random() < .55):
-            who = [pr[0]]                                 # 이름 안 불러도 방금 대화하던 상대에게 한 말
-            self.pair[pid] = (pr[0], self.now)
+        if not who and not named and not re.search(r"다들|여러분|모두|얘들아|너네", text):
+            t, sc = self._implicit_to(pid)               # 이름 안 불러도 흐름상 누구한테 한 말인지
+            ask = "?" in text or CHALLENGE_RE.search(text) or len(text) <= 14
+            if t and (ask or sc >= 4 or self.rng.random() < .6):
+                who = [t]
+                self.pair[pid] = (t, self.now)
         if not who and ("?" in text or "다들" in text or "누구" in text or "AI" in text.upper()):
             cands = [b.id for b in self._live_brains()]
             if cands:
                 who = [self.rng.choice(cands)]
         for i, t in enumerate(who[:2]):
             self.brains[t].on_called(pid, text, delay=self.rng.uniform(0.8, 1.6) + i * 3)
+
+    def _implicit_to(self, pid):
+        """이름 없는 말의 받는 사람 추정 → (AI id, 점수). 나를 부른/지목한 AI > 방금 주고받던 AI > 바로 전에 말한 AI."""
+        sc = {}
+        pr = self.pair.get(pid)
+        if pr and self.now - pr[1] < 40:
+            sc[pr[0]] = sc.get(pr[0], 0) + 3
+        last = True
+        me_re = name_re(self.players[pid].name)
+        for m in reversed(self.chat[-14:]):
+            w = m.get("w")
+            if m["k"] != "say" or m.get("sc") != "all" or w == pid:
+                continue
+            age = self.now - self._seq_t.get(m["s"], -99)
+            if age > 35:
+                break
+            if w not in self.brains:
+                if not self.players.get(w) or not self.players[w].ai:
+                    last = False                         # 사이에 다른 사람이 말했으면 '바로 전' 가산 없음
+                continue
+            add = 0
+            if me_re.search(m["x"]):
+                add += 3                                 # 나를 부르거나 지목한 말
+            if last:
+                add += 2 if age < 12 else 1
+                last = False
+            elif age < 12:
+                add += .5
+            sc[w] = sc.get(w, 0) + add
+        sc = {t: v for t, v in sc.items() if t in self.brains and self.players[t].alive and t not in self.jailed}
+        if not sc:
+            return None, 0
+        t = max(sc, key=sc.get)
+        return (t, sc[t]) if sc[t] >= 2 else (None, 0)
 
     # ------------------------------------------------ 채팅 해석 (AI 들이 듣는 내용)
     def mentions(self, text, speaker):
@@ -3161,7 +3221,8 @@ class Game:
             if bp and (sp == native or own == "mix"):
                 return bp + [t for t in gen.get(intent, []) if t not in bp][:2]
             return gen.get(intent) or gen["quiet"]
-        if SWEAR_LV.get(self.players[pid].persona) and intent in LIGHT_B and self.rng.random() < .15:
+        if SWEAR_LV.get(self.players[pid].persona) and intent in LIGHT_B and \
+                self.rng.random() < (.32 if SWEAR_LV[self.players[pid].persona] >= 2 else .15):
             light = (LIGHT_B if sp == "ban" else LIGHT_J).get(intent)
             if light:
                 return light
@@ -3223,6 +3284,9 @@ class Game:
 
     def ai_line(self, pid, intent, x=None, d=None, scope="all", q="", fb=None, y=None, z=None, r_="", v=None, wait=None):
         p = self.players[pid]
+        if (q and x in self.players and not self.players[x].ai and scope == "all"
+                and (intent in DIRECT or intent.startswith(("ans_", "fu_", "tp_")) or intent in ("reply", "provoked"))):
+            self.__dict__.setdefault("_reply_ctx", {})[pid] = (x, q, self.now)   # ↩ 누구 말에 대한 대답인지 표시
         if pid in self.jailed and self.phase != "end":
             return                                         # 갇힌 AI 는 말 자체를 안 만듦 (Claude 호출도 X)
         if self.phase != "end" and scope == "all":
@@ -3519,7 +3583,7 @@ class Game:
                     alive=[o.name for o in self.alive_list()], public=public, claims=claims,
                     known={self.name(k): v for k, v in self.knowledge[pid].items()}, suspects=sus,
                     recent=recent[-32:], scope=scope, votes=votes,
-                    swear=bool(SWEAR_LV.get(p.persona)),
+                    swear=SWEAR_LV.get(p.persona, 0),
                     speech=self.speech(pid), how=STYLES.get(p.persona, DEFAULT_STYLE)["how"],
                     skill=STYLES.get(p.persona, DEFAULT_STYLE)["skill"], thread=self.thread_text(pid, x), length=LEN_HINT.get(intent, "아주 짧게, 보통 한두 마디. 근거를 댈 때만 한 문장"),
                     open_q=openq, my_q=mine_q, evid=evid[:5], talk_log=tlog, my_past=my_past, ends=ends,
@@ -3534,6 +3598,27 @@ class Game:
                     memo=[f"{d_}일 {ph_}: {m_}" for d_, ph_, m_ in (b.memos[-6:] if b else [])],
                     fmt={"vote_decide": "vote", "judge_decide": "judge", "night_decide": "night"}.get(intent, "chat"),
                     ability=ROLE_INFO.get(p.role, ("", ""))[1])
+
+    def _hot(self, o):
+        """흥분한 순간(몰림·반박·결정적 순간) → 비속어 쓰는 캐릭터는 가끔 급발진 한마디를 붙임 (약한 것만)."""
+        p = self.players.get(o["pid"])
+        lv = SWEAR_LV.get(p.persona, 0) if p else 0
+        t = o["text"]
+        if not lv or o.get("kind") != "say" or o.get("scope") != "all" or o.get("part", 0) or len(t) < 4 \
+                or re.search(r"아 ?씨|아오|젠장|에라이|개[가-힣]|빡치|열받|미치겠|이씨|아 놔", t):
+            return t
+        it = o.get("intent") or ""
+        b = self.brains.get(o["pid"])
+        heat = it in HOT_INTENTS or it.startswith("tp_") or (b and any(b.level(x_) >= 1 for x_ in list(getattr(b, "anger", {})))) \
+            or (self.critical() and self.phase in ("day", "vote"))
+        if not heat:
+            return t
+        if self.rng.random() > (.38 if lv >= 2 else .16):
+            return t
+        sp = "ban" if self.speech(o["pid"]) == "ban" else "jon"
+        if self.rng.random() < .7:
+            return self.rng.choice(HOT_PRE[sp]) + t
+        return t.rstrip(".") + self.rng.choice(HOT_POST[sp])
 
     def _ai_post(self, pid, text, scope, kind, to=None):
         p = self.players[pid]
@@ -3554,6 +3639,10 @@ class Game:
         if self.phase == "defense" and pid != self.accused:
             return
         self.post(kind, text, pid, scope)
+        rc = getattr(self, "_reply_ctx", {}).pop(pid, None)
+        if rc and kind == "say" and self.now - rc[2] < 25:
+            q_ = re.sub(r"\s+", " ", rc[1]).strip()
+            self.chat[-1]["re"] = [self.name(rc[0]), q_[:22] + ("…" if len(q_) > 22 else "")]
         if kind == "say" and self.phase in ("day", "vote"):
             to_id = to[0] if isinstance(to, tuple) else to
             hs = [h for h in ([to_id] if to_id else self.mentions(text, pid)[:1])
@@ -3611,7 +3700,9 @@ class Game:
                              turn=(self.phase == "selfintro" and i == self.intro_cur),
                              mp=(self.mafia_pick == i and pid in mafia_ids and self.phase == "night"),
                              jail=i in self.jailed, bomb=bool(self.bomb and self.bomb["holder"] == i),
-                             pen=self.pen_today.get(i, ""), tier=p.tier, lean=self.lean_view(i)))
+                             pen=self.pen_today.get(i, ""), tier=p.tier, lean=self.lean_view(i),
+                             **({"wh": next((k for d, _w, t, k in reversed(self.whispers) if d == self.day and t == i), None)}
+                                if self.whispers else {})))
         vis = []
         for m in self.chat:
             sc = m["sc"]
@@ -3620,8 +3711,9 @@ class Game:
                   or (sc == "dead" and me is not None and (not me.alive or (me.role == "영매" and pid not in self.jailed))))
             if ok:
                 vis.append(dict(s=m["s"], k=m["k"], n=m["n"], x=m["x"], w=m["w"], me=m["w"] == pid and pid is not None,
-                                p=sc.startswith("to:")))
+                                p=sc.startswith("to:"), **({"re": m["re"]} if m.get("re") else {})))
         v = dict(phase=self.phase, day=self.day, remain=max(0, int(self.deadline - now + .99)),
+                 rf=round(max(0.0, self.deadline - now), 2),
                  total=max(int(self._dur(self.phase)), int(self.deadline - self.start)) if self.phase != "end" else 0,
                  players=rows, chat=vis[-80:], winner=self.winner, plan=roles_text(self.role_list), diff=self.diff,
                  vlog=self.vote_board(), jwin=list(self.jester_win), roles=roles_text(self.role_list),
@@ -3688,11 +3780,15 @@ class Brain:
         self.spoke = 0
         self.loose = False          # mix 캐릭터: 상대가 반말하면 말 놓음
         self.style = dict(STYLES.get(self.p.persona, DEFAULT_STYLE))
-        if game.diff == "상":                                 # 어려움: 한 단계 더 뾰족하게
-            st = self.style
+        st = self.style
+        if game.diff >= 6:                                    # 어려움: 한 단계 더 뾰족하게
             st.update(skill=min(4, st["skill"] + 1), follow=min(.95, st.get("follow", .6) + .1),
                       depth=min(4, st.get("depth", 2) + 1))
-        self.noise = {"하": 1.5, "중": 1.0, "상": .45}[game.diff]   # 감으로 찍는 정도
+        if game.diff == 7:
+            st.update(stubborn=min(.9, st.get("stubborn", .5) + .1), depth=4)
+        if game.diff == 1:                                    # 아주 쉬움: 한 단계 무디게
+            st.update(skill=max(1, st["skill"] - 1), depth=max(1, st.get("depth", 2) - 1))
+        self.noise = {1: 1.8, 2: 1.5, 3: 1.2, 4: 1.0, 5: .75, 6: .45, 7: .3}[game.diff]   # 감으로 찍는 정도
         self._evw = (-1, {})
         self.temper = TEMPER.get(self.p.persona, DEFAULT_TEMPER)
         self.anger = {}             # 상대 → (화, 시각)  시간이 지나면 식음
@@ -3742,7 +3838,7 @@ class Brain:
             return s
         s = self.sus.get(t, 0) + g.heat[t] * (0.15 + self.trust * 0.25) + self.rng.uniform(0, 1.0 * self.noise)
         if self.style["skill"] >= 2:                            # 공개 기록 근거를 점수에 반영 (결정적 순간엔 더 크게)
-            f = .55 if g.critical() else (.35 if (g.diff == "상" or self.style["skill"] >= 4) else .2)
+            f = .55 if g.critical() else (.35 if (g.diff >= 6 or self.style["skill"] >= 4) else .2)
             s += self.ev_weight(t) * f
         r = self.truth.get(t)
         if r in MAFIA_TEAM:
@@ -4854,7 +4950,7 @@ class Brain:
         sc = self.score(t) if t else -999
         if t is not None and not self.mafia_side and self.conf(t) < 1.3:
             # 확신 없음 → 가끔 기권 (결정적 순간·근거가 있으면 안 함), 아니면 내 의심(sus)대로
-            ab = 0 if (g.critical() or self.evidence(t, 1)) else {"하": .3, "중": .15, "상": .05}[g.diff]
+            ab = 0 if (g.critical() or self.evidence(t, 1)) else {1: .35, 2: .3, 3: .2, 4: .15, 5: .1, 6: .05, 7: .02}[g.diff]
             if self.rng.random() < ab:
                 g.vote(self.id, None)
                 if self.rng.random() < .25:
@@ -5228,7 +5324,10 @@ def make_claude_stylist(api_key, model="claude-haiku-5-5", model_big=None):
                   f"성격: {req['persona']}. 캐릭터 연기를 과장하지 말고 평범한 직장인처럼.\n"
                   f"말투: {tone}\n"
                   f"대화 방식: {req.get('how', '평범하게')}\n"
-                  + ("비속어: 편한 사이라 '아 씨', '개-(개수상, 개억울)', '빡치네', '젠장' 정도는 가끔 섞음. 센 욕(ㅅㅂ, 병신 등)은 절대 금지\n"
+                  + (("비속어: 편한 사이라 약한 비속어를 자주 섞음. 흥분하거나 몰리면 급발진하듯 '아 씨', '아오', '젠장', '에라이', "
+                      "'개-(개수상, 개억울, 개오바)', '빡치네', '열받네', '미치겠네'. 센 욕(ㅅㅂ, 병신, 존나 등)은 절대 금지\n")
+                     if req.get("swear") == 2 else
+                     "비속어: 편한 사이라 '아 씨', '개-(개수상, 개억울)', '빡치네', '젠장' 정도는 가끔 섞음. 흥분하면 조금 더. 센 욕(ㅅㅂ, 병신 등)은 절대 금지\n"
                      if req.get("swear") else "비속어: 안 씀\n") +
                   f"추리 수준: {SKILL_DESC.get(req.get('skill', 2))}\n"
                   + (f"내가 보는 지점: {req['lens']} — 다른 사람이 이미 한 얘기와 겹치지 않게 이 각도로 말하기\n" if req.get("lens") else "") +
@@ -5413,8 +5512,10 @@ def _clash(a, b):
     return a == b or a in b or b in a
 
 
-def ai_members(count, taken_names, rng=None, chars=None, used_chars=(), diff="중"):
+def ai_members(count, taken_names, rng=None, chars=None, used_chars=(), diff=4):
     rng = rng or random.Random()
+    dn = norm_diff(diff)
+    diff = diff_band(dn)
     names = list(PERSONAS)
     rng.shuffle(names)
     sk = lambda n: STYLES.get(n, DEFAULT_STYLE)["skill"]
@@ -5436,7 +5537,7 @@ def ai_members(count, taken_names, rng=None, chars=None, used_chars=(), diff="�
         if count >= 4 and not any(sk(n) >= 4 for n in head) and want and sk(want[0]) >= 4:
             low = min(range(len(head)), key=lambda i: (sk(head[i]), rng.random()))
             tail.append(head[low]); head[low] = want.pop(0); tail.remove(head[low])
-        while sum(sk(n) >= 3 for n in head) < 2 and want:
+        while sum(sk(n) >= 3 for n in head) < {3: 1, 4: 2, 5: 3}.get(dn, 2) and want:
             low = min(range(len(head)), key=lambda i: (sk(head[i]), rng.random()))
             w = want.pop(0)
             tail.append(head[low]); head[low] = w; tail.remove(w)

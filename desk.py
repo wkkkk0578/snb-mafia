@@ -1399,6 +1399,8 @@ class Desk:
             a.jump()
 
     def banner(self, title, sub="", color=(255, 255, 255, 255), tint="#000814", dim=0.45, shake=False):
+        if getattr(self, "muted", False):                 # 🗕 간소화 모드: 화면 연출 없음
+            return
         self.banners.append(dict(title=title, sub=sub, color=color, tint=tint, dimv=dim, shake=shake))
 
     def take_pos(self, now):
@@ -1450,6 +1452,10 @@ class Desk:
             self.draw(a, now)
         self.draw_extra(now)
         self.draw_ghost(now)
+        if getattr(self, "muted", False) and self.cur:
+            self.cur["dimw"].destroy()
+            self.cur["text"].destroy()
+            self.cur = None
         self.step_banner(now)
         if WIN and now - self.last_top > 1.5 and not self.cur:
             self.last_top = now

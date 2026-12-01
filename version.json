@@ -1,11 +1,11 @@
 {
- "version": 27,
- "note": "🎴 카드 뽑기 + 새 직업 5종 + 🗳 투표 의향·설득 + 👻 유령 놀이 + 🏅 MVP",
+ "version": 28,
+ "note": "🗕 간소화 모드 + 같은 방 전적 보기 + 채팅 ↓ 버튼 + 이름 없는 말 받기 + 난이도 1~7 + 초시계 안정화",
  "files": {
-  "mafia.py": "a2c9bb6e5c1484dbce07b98d8139baef2c93d508f91245d9c2bb5a42b23df1aa",
-  "mafia_core.py": "cca4763137fa4205c517445f41d7c68f5487d64865f39538d47fabeb4ba9e46d",
-  "desk.py": "1eb0cb89a5c2cd815f4fe7441574c2ac993f74febabeefe239d39a6be10e846f",
+  "mafia.py": "c96408c4b1a94da8883a4174fbc52a2921ecedabfe227ea998f921e168f63370",
+  "mafia_core.py": "339756b7ec569c599a67b5d6969d6cd6fa8131e1e06a8dcbec06586f94286ab5",
+  "desk.py": "3eb41f4fd81b7347d293a6510eee7739f1c276e1e5a3995cc071b0d0a77ad44b",
   "launcher.py": "15435bfff37e642829c67a8b2482b04b2d375d8240eaa7489ff8de4efeb4cd37",
-  "안내.txt": "2850ef3d09634dedd0b2dcb261c97d28bf342853d0649c6c5a3e9b886c856d2b"
+  "안내.txt": "4eb5a336fc05eab1b8854a6da6f2c7ec1a1b645cd819ee0583abc3e8ed4eab79"
  }
 }

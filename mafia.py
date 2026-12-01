@@ -21,7 +21,7 @@ sys.path.insert(0, HERE)
 import mafia_core as core  # noqa: E402
 import desk as deskmod  # noqa: E402
 
-VERSION = "2.9"
+VERSION = "3.0"
 # 설정(닉네임·고유 ID·창 위치)은 PC마다 따로 — 게임 폴더를 압축해 나눠줘도 ID가 겹치지 않게
 APPDIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SnBMafia")
 SETTINGS = os.path.join(APPDIR, "settings.json")
@@ -174,7 +174,7 @@ class Host:
         self.bomb = True                                   # 💣 폭탄 이벤트
         self.test = {}                                     # config.json 테스트 플래그
         self.big_mode = "half"                             # config.json claude_big_mode: key / half / all
-        self.diff = "중"                                   # 방 난이도 하 / 중 / 상
+        self.diff = 4                                      # 방 난이도 1(쉬움) ~ 7(어려움)
         self.free_talk = True                              # config.json claude_free_talk: Claude 가 직접 말 만들기
         self.hist = read_json(ROLE_HIST, {})               # id → 최근 직업들
         self.logged = False
@@ -221,6 +221,9 @@ class Host:
             self.members[mid]["seen"] = time.time()
             if m.get("tier") in core.TIER and self.members[mid].get("tier") != m.get("tier"):
                 self.members[mid]["tier"] = m.get("tier")
+                self.last_lobby = 0
+            if isinstance(m.get("rec"), dict) and self.members[mid].get("rec") != m.get("rec"):
+                self.members[mid]["rec"] = {k: int(v) for k, v in m["rec"].items() if isinstance(v, (int, float))}
                 self.last_lobby = 0
             if "rdy" in m and not self.game:
                 on = bool(m.get("rdy"))
@@ -284,7 +287,7 @@ class Host:
         self.game = core.Game(mem, now=time.time(), stylist=self.stylist, off=tuple(self.off),
                               banmal=self.banmal, history={h: self.hist.get(h, []) for h in hs},
                               bomb=self.bomb, test=self.test, diff=self.diff)
-        self.game.big_mode = {"하": "key", "상": "all"}.get(self.diff, self.big_mode)   # 어려움은 전부 Sonnet
+        self.game.big_mode = "key" if self.diff <= 2 else ("all" if self.diff >= 6 else self.big_mode)   # 어려움은 전부 Sonnet
         self.game.free_talk = self.free_talk
         self._bo_told = False
         self.logged = False
@@ -318,7 +321,7 @@ class Host:
     def lobby_msg(self):
         return dict(t="lobby", host=self.me, gid=self.gid, started=bool(self.game), total=self.total, build=BUILD,
                     members=[dict(id=h, nick=self.nick_of(h), ch=self.members[h].get("ch"), tier=self.members[h].get("tier"),
-                                 rdy=h == self.me or bool(self.members[h].get("rdy"))) for h in self.humans()],
+                                 rec=self.members[h].get("rec"), rdy=h == self.me or bool(self.members[h].get("rdy"))) for h in self.humans()],
                     diff=self.diff,
                     plan=core.plan_text(max(self.total, len(self.humans()), core.MIN_PLAYERS), self.off),
                     off=sorted(self.off), banmal=self.banmal, bomb=self.bomb,
@@ -429,6 +432,10 @@ class App:
         for d, k in ((-1, "Left"), (1, "Right")):
             self.root.bind_all(f"<KeyPress-{k}>", lambda e, d=d: self.key_walk(d, True, e))
             self.root.bind_all(f"<KeyRelease-{k}>", lambda e, d=d: self.key_walk(d, False, e))
+        self.root.bind_all("<Control-m>", lambda e: (self.toggle_mini(), "break")[1])   # 🗕 간소화 (몰래 모드)
+        self.root.bind_all("<Control-M>", lambda e: (self.toggle_mini(), "break")[1])
+        self.card_hold, self.held = False, []
+        self.mini = bool(self.st.get("mini"))               # 간소화로 끝냈으면 다음 방도 간소화로
         self.root.bind_all("<KeyPress-Up>", lambda e: self.key_jump())
         self.root.bind_all("<KeyPress-Down>", lambda e: self.key_down())
         self.root.bind_all("<KeyRelease-Up>", lambda e: self.desk.ghost_key("up", False))
@@ -583,8 +590,9 @@ class App:
             self.host.off = set(self.st.get("roles_off", [])) & set(core.OPTIONAL)
             self.host.banmal = self.st.get("banmal", True)
             self.host.bomb = self.st.get("bomb", True)
-            self.host.diff = self.st.get("diff", "중") if self.st.get("diff") in core.DIFFS else "중"
+            self.host.diff = core.norm_diff(self.st.get("diff", 4))
             self.host.members[self.me]["tier"] = self.my_tier()
+            self.host.members[self.me]["rec"] = self.my_rec()
             self.host.test = {k[5:]: v for k, v in self.cfg.items() if k.startswith("test_") and v}
             bm = str(self.cfg.get("claude_big_mode", "half")).lower()
             self.host.big_mode = bm if bm in ("key", "half", "all") else "half"
@@ -606,8 +614,11 @@ class App:
         top.pack(fill="x")
         self.l_phase = tk.Label(top, text="대기실", bg=PANEL, fg=TXT, font=self.f(15, True), anchor="w")
         self.l_phase.pack(side="left", padx=self.px(12), pady=self.px(8))
+        self.b_mini = tk.Button(top, text="🗕", command=self.toggle_mini, bg=PANEL, fg=SUB, relief="flat", bd=0,
+                                font=self.f(11, True), cursor="hand2", activebackground=PANEL)
+        self.b_mini.pack(side="right", padx=(0, self.px(8)))
         self.l_timer = tk.Label(top, text="", bg=PANEL, fg=GOLD, font=self.f(15, True))
-        self.l_timer.pack(side="right", padx=self.px(12))
+        self.l_timer.pack(side="right", padx=self.px(6))
         bar = tk.Frame(self.root, bg=BG)
         bar.pack(fill="x", padx=self.px(10), pady=(self.px(6), 0))
         self.l_room = tk.Label(bar, text="", bg=BG, fg=SUB, font=self.f(9), anchor="w", cursor="hand2")
@@ -682,6 +693,16 @@ class App:
         self.txt.tag_configure("minebg", foreground="#2457c5", font=self.f(10, True))   # 배경(형광펜) 없이 글자색만
         self.txt.tag_configure("nbg", foreground="#1f2330")
         self.txt.tag_configure("flag", background="#fff1c2")
+        self.txt.tag_configure("reply", foreground="#7b8292", font=self.f(8), spacing1=self.px(1))
+        self.unread = 0
+        self.b_jump = tk.Button(chat, text="↓", command=self.jump_bottom, bg="#2b3245", fg="white", relief="flat", bd=0,
+                                font=self.f(9, True), cursor="hand2", activebackground="#3b4560", activeforeground="white",
+                                padx=self.px(10), pady=self.px(3))
+
+        def _ys(a, b_, sb=sb):
+            sb.set(a, b_)
+            self.root.after_idle(self.update_jump)
+        self.txt.configure(yscrollcommand=_ys)
         self.txt.bind("<Double-Button-1>", self.flag_line)
         for txt, d in (("◀", -1), ("▶", 1)):
             b = self.btn(inp, txt, None, SOFT, small=True)
@@ -696,6 +717,7 @@ class App:
         bp.configure(padx=self.px(6))
         bp.pack(side="left", padx=(0, self.px(6)))
         self.inp_fr = inp
+        self.inp_move = [b_ for b_ in inp.winfo_children()]          # ◀ ▶ ⤒ ⬇ (간소화 모드에선 숨김)
         self.e_chat = tk.Entry(inp, font=self.f(11), bg=PANEL, fg=TXT, insertbackground=TXT, relief="flat",
                                highlightthickness=1, highlightbackground=LINE, highlightcolor=ACCENT)
         self.e_chat.pack(side="left", fill="x", expand=True, ipady=self.px(5))
@@ -708,11 +730,65 @@ class App:
         self.update_room_label()
         self.size_mode = None
         self.apply_size(self.size_for_height())
+        if self.mini:                                        # 간소화 상태로 방에 들어오면 그대로 유지
+            self.mini = False
+            self.toggle_mini()
+
+    # ------------------------------------------------ 🗕 간소화 (몰래 모드): 채팅창만 작게, 캐릭터·연출 모두 숨김
+    def toggle_mini(self):
+        if not getattr(self, "chat_fr", None) or not self.chat_fr.winfo_exists():
+            return
+        self.mini = not self.mini
+        self.desk.muted = self.mini
+        self._desk_key = None
+        if self.mini:
+            self._geo_full = (self.root.winfo_width(), self.root.winfo_height())
+            for b_ in self.inp_move:
+                b_.pack_forget()
+            for w_ in ("cardwin",):
+                o = getattr(self, w_, None)
+                if o is not None and o.winfo_exists():
+                    o.destroy()
+            x, y = self.root.winfo_x(), self.root.winfo_y()
+            fw = self._geo_full[0]
+            w, h = self.px(320), self.px(280)
+            self.root.geometry(f"{w}x{h}+{x + max(0, fw - w)}+{y}")
+            self.b_mini.configure(text="⤢")
+            self.size_mode = None
+            self.apply_size("chat")
+        else:
+            for b_ in self.inp_move:
+                b_.pack(side="left", padx=(0, self.px(3)), before=self.e_chat)
+            w, h = getattr(self, "_geo_full", (self.px(440), self.px(760)))
+            x, y = self.root.winfo_x(), self.root.winfo_y()
+            self.root.geometry(f"{w}x{h}+{max(0, x - (w - self.root.winfo_width()))}+{y}")
+            self.b_mini.configure(text="🗕")
+            self.size_mode = None
+            self.root.update_idletasks()
+            self.apply_size(self.size_for_height())
+        self.st["mini"] = self.mini
+        self.sync_desk()
+        self.redraw(True)
+
+    def mini_pick(self, w):
+        """간소화 모드: 캐릭터를 못 누르니 이름 목록에서 고르기."""
+        me = (self.view or {}).get("me") or {}
+        ids = me.get("targets") or []
+        names = {p["id"]: p["n"] for p in (self.view or {}).get("players", [])}
+        m = self.tk.Menu(self.root, tearoff=0, font=self.f(10))
+        for t in ids:
+            m.add_command(label=names.get(t, t), command=lambda t=t: self.pick_target(t))
+        try:
+            m.tk_popup(w.winfo_rootx(), w.winfo_rooty() + w.winfo_height())
+        finally:
+            m.grab_release()
 
     # ------------------------------------------------ 반응형: 창 높이에 따라 자동으로 접힘
     SIZE_STEPS = ((660, "big"), (500, "small"), (360, "nolist"), (0, "chat"))
 
     def size_for_height(self):
+        if getattr(self, "mini", False):
+            return "chat"
         h = (self.root.winfo_height() if self.root.winfo_ismapped() else self.px(760)) / self.S
         return next(m for lim, m in self.SIZE_STEPS if h >= lim)
 
@@ -871,11 +947,13 @@ class App:
                 self.txt.tag_configure(key, foreground=col)
         return key
 
-    def add_line(self, kind, text, name="", mine=False):
-        """카톡처럼: 말한 사람 색 동그라미 + 이름(연속이면 생략) + 옅은 색 말풍선, 내 말은 오른쪽, 사회자는 가운데."""
+    def add_line(self, kind, text, name="", mine=False, re_=None):
+        """카톡처럼: 말한 사람 색 동그라미 + 이름(연속이면 생략) + 옅은 색 말풍선, 내 말은 오른쪽, 사회자는 가운데.
+        re_: [사람 이름, 그 사람 말 앞부분] → 누구 말에 대한 대답인지 ↩ 인용 한 줄."""
         if not mine:
             self.flash_until = time.time() + 3.5
         t = self.txt
+        at_bottom = self.chat_at_bottom()
         t.configure(state="normal")
         now = time.time()
         msgs = self.__dict__.setdefault("_msgs", [])
@@ -907,12 +985,47 @@ class App:
                     t.insert("end", " ", ("head",))
                     t.image_create("end", image=ph, align="center", padx=1)
                 t.insert("end", "\n", ("head",))
+            if re_ and len(re_) >= 2:
+                t.insert("end", f"↩ {re_[0]}: {re_[1]}\n", ("body", "reply"))
             t.insert("end", text, ("body", "nbg", mt))
             t.insert("end", "\n", ("body",))
             self._last_spk = (name, kind, False)
             self._last_spk_t = now
         t.configure(state="disabled")
-        t.see("end")
+        if at_bottom or mine:                             # 위로 올려 보는 중이면 그대로 두고 ↓ 버튼만
+            t.see("end")
+            self.unread = 0
+        else:
+            self.unread = getattr(self, "unread", 0) + (0 if kind == "sys" and not name else 1)
+        self.update_jump()
+
+    # ------------------------------------------------ 채팅 스크롤: 올려 보는 중엔 안 내려감 + ↓ 플로팅 버튼
+    def chat_at_bottom(self):
+        try:
+            return self.txt.yview()[1] >= 0.999
+        except Exception:
+            return True
+
+    def update_jump(self):
+        b = getattr(self, "b_jump", None)
+        if b is None or not b.winfo_exists():
+            return
+        if self.chat_at_bottom():
+            self.unread = 0
+            b.place_forget()
+            return
+        n = getattr(self, "unread", 0)
+        b.configure(text=f"↓ 새 메시지 {n}" if n else "↓")
+        b.place(relx=.5 if n else 1.0, rely=1.0, x=0 if n else -self.px(26), y=-self.px(10),
+                anchor="s" if n else "se")
+        b.lift()
+
+    def jump_bottom(self):
+        self.txt.see("end")
+        self.txt.yview_moveto(1.0)
+        self.unread = 0
+        self.b_jump.place_forget()
+        self.root.after(80, self.update_jump)
 
     def chat_mode(self):
         """→ (입력 가능?, 안내 문구)"""
@@ -978,6 +1091,86 @@ class App:
                 self._stats.setdefault(k, v)
         return self._stats
 
+    def my_rec(self):
+        """방 사람들에게 보여 줄 내 전적 요약."""
+        s = self.my_stats()
+        return dict(g=s["games"], w=s["wins"], st=s.get("streak", 0), b=s.get("best", 0), vh=s.get("vhit", 0),
+                    vt=s.get("vtot", 0), m=sum((s.get("mvp") or {}).values()), gp=s.get("gpts", 0))
+
+    def rec_of(self, nick):
+        if nick == self.nick:
+            return self.my_rec()
+        if self.host:
+            for h, mm in self.host.members.items():
+                if self.host.nick_of(h) == nick and mm.get("rec"):
+                    return mm["rec"]
+        return getattr(self, "nrec", {}).get(nick)
+
+    def open_profile(self, nick, tier, ai=False):
+        """👤 같은 방 사람의 장갑 · 전적 카드."""
+        tk = self.tk
+        old = getattr(self, "profwin", None)
+        if old is not None and old.winfo_exists():
+            old.destroy()
+        p = self.profwin = tk.Toplevel(self.root)
+        p.overrideredirect(True)
+        p.attributes("-topmost", True)
+        tier = tier if tier in core.TIER else "white"
+        t = core.TIER[tier]
+        c = deskmod.TIER_RGB.get(tier, (180, 180, 190))
+        col = "#%02x%02x%02x" % tuple(c[:3])
+        body = tk.Frame(p, bg=PANEL, highlightthickness=2, highlightbackground=col)
+        body.pack(fill="both", expand=True)
+        head = tk.Frame(body, bg=PANEL)
+        head.pack(fill="x", padx=self.px(12), pady=(self.px(10), self.px(4)))
+        ph = self.glove_photo(tier, self.px(46))
+        if ph is not None:
+            tk.Label(head, image=ph, bg=PANEL).pack(side="left", padx=(0, self.px(10)))
+        nm = tk.Frame(head, bg=PANEL)
+        nm.pack(side="left", fill="x")
+        tk.Label(nm, text=nick + ("  · AI" if ai else ""), bg=PANEL, fg=TXT, font=self.f(13, True), anchor="w").pack(fill="x")
+        tk.Label(nm, text=t["name"], bg=PANEL, fg=col, font=self.f(10, True), anchor="w").pack(fill="x")
+        r = None if ai else self.rec_of(nick)
+        lines = []
+        if ai:
+            lines = ["AI 플레이어예요. 장갑은 AI 실력(난이도)에 따라 붙어요."]
+        elif not r:
+            lines = ["전적 정보가 아직 없어요 (상대가 옛 버전이면 안 보여요)."]
+        else:
+            g, w = r.get("g", 0), r.get("w", 0)
+            lines.append(f"🎮 {g}판 {w}승 {g - w}패 · 승률 {w * 100 // g}%" if g else "🎮 아직 판 기록이 없어요")
+            if g:
+                lines.append(f"🔥 연승 {r.get('st', 0)} (최고 {r.get('b', 0)})")
+            if r.get("vt"):
+                lines.append(f"🎯 투표 정확도 {r['vh'] * 100 // r['vt']}% ({r['vh']}/{r['vt']})")
+            if r.get("m") or r.get("gp"):
+                lines.append(f"🏅 MVP {r.get('m', 0)}회 · 🔮 유령 예언 {r.get('gp', 0)}점")
+        for ln in lines:
+            tk.Label(body, text=ln, bg=PANEL, fg=TXT if not ai else SUB, font=self.f(10), anchor="w", justify="left",
+                     wraplength=self.px(250)).pack(fill="x", padx=self.px(14))
+        tk.Label(body, text="클릭하면 닫혀요", bg=PANEL, fg="#a0a6b4", font=self.f(8), anchor="e").pack(
+            fill="x", padx=self.px(10), pady=(self.px(6), self.px(6)))
+        p.update_idletasks()
+        x = self.root.winfo_rootx() - p.winfo_reqwidth() - self.px(8)
+        if x < 0:
+            x = self.root.winfo_rootx() + self.root.winfo_width() + self.px(8)
+        p.geometry(f"+{x}+{self.root.winfo_rooty() + self.px(120)}")
+        p.bind("<Button-1>", lambda e: p.destroy())
+        for w_ in p.winfo_children():
+            w_.bind("<Button-1>", lambda e: p.destroy())
+        p.after(10000, lambda: p.destroy() if p.winfo_exists() else None)
+
+    def profile_of_id(self, pid):
+        v, lb = self.view, self.lobby or {}
+        for q in (v or {}).get("players", []):
+            if q["id"] == pid:
+                return self.open_profile(q["n"], q.get("tier"), q.get("ai"))
+        for mm in lb.get("members", []):
+            if mm["id"] == pid:
+                return self.open_profile(mm["nick"], mm.get("tier"))
+        if pid == self.me:
+            self.open_profile(self.nick, self.my_tier())
+
     def my_tier(self):
         s = self.my_stats()
         return core.tier_of(s["games"], s["wins"])
@@ -987,7 +1180,7 @@ class App:
         g, w = s["games"], s["wins"]
         t = core.TIER[core.tier_of(g, w)]
         wr = f"{w * 100 / g:.0f}%" if g else "-"
-        bd = " · ".join(f"{d} {v[1]}/{v[0]}" for d, v in s["by_diff"].items() if v[0])
+        bd = " · ".join(f"{'Lv' + d if d.isdigit() else d} {v[1]}/{v[0]}" for d, v in s["by_diff"].items() if v[0])
         rec = "".join("○" if r else "●" for r in s["recent"][-10:])
         va = f" · 🎯 투표 정확도 {s['vhit'] * 100 // s['vtot']}%" if s.get("vtot") else ""
         return (f"🧤 {t['name']} — {g}판 {w}승 승률 {wr}" + (f" · 연승 {s['streak']} (최고 {s['best']})" if g else "") + va
@@ -1019,7 +1212,7 @@ class App:
         s["wins"] += win
         s["streak"] = s["streak"] + 1 if win else 0
         s["best"] = max(s["best"], s["streak"])
-        d = v.get("diff", "중")
+        d = str(core.norm_diff(v.get("diff", 4)))
         bd = s["by_diff"].setdefault(d, [0, 0])
         bd[0] += 1
         bd[1] += win
@@ -1045,13 +1238,15 @@ class App:
                                                self.desk.fx(self.me, "dance", 5)))
         if self.host:
             self.host.members[self.me]["tier"] = after
+            self.host.members[self.me]["rec"] = self.my_rec()
+            self.host.last_lobby = 0
         self.last_hi = 0
 
-    def toggle_diff(self):
+    def toggle_diff(self, step=1):
         h = self.host
         if not h or h.game:
             return
-        h.diff = core.DIFFS[(core.DIFFS.index(h.diff) + 1) % len(core.DIFFS)]
+        h.diff = max(1, min(7, core.norm_diff(h.diff) + step))
         self.st["diff"] = h.diff
         write_json(SETTINGS, self.st)
         h.last_lobby = 0
@@ -1060,7 +1255,7 @@ class App:
     def toggle_ready(self):
         self.my_ready = not self.my_ready
         self.last_hi = time.time()
-        self.net.send(dict(t="hi", id=self.me, nick=self.nick, ver=VERSION, build=BUILD, rdy=self.my_ready, tier=self.my_tier()))
+        self.net.send(dict(t="hi", id=self.me, nick=self.nick, ver=VERSION, build=BUILD, rdy=self.my_ready, tier=self.my_tier(), rec=self.my_rec()))
         self._act_key = None
 
     def do_act(self, kind, target=None, text=None):
@@ -1108,13 +1303,14 @@ class App:
         else:
             if now - self.last_hi > 2:
                 self.last_hi = now
-                self.net.send(dict(t="hi", id=self.me, nick=self.nick, ver=VERSION, build=BUILD, rdy=self.my_ready, tier=self.my_tier()))
+                self.net.send(dict(t="hi", id=self.me, nick=self.nick, ver=VERSION, build=BUILD, rdy=self.my_ready, tier=self.my_tier(), rec=self.my_rec()))
             if self.lobby and now - self.last_from_host > 10:
                 self.status = ("방장 연결이 끊긴 것 같아요…", RED)
             elif not self.lobby and now - self.last_from_host > 8 and self.net.ready:
                 self.status = ("이 방 코드에 방장이 없어요. 코드를 확인하세요.", RED)
         self.update_room_label()
         self.update_chat_box()
+        self.update_jump()
         self.update_alpha(now)
         self.sync_desk()
         ps = self.desk.take_pos(now)
@@ -1139,6 +1335,8 @@ class App:
             if self.lobby and m.get("host") != self.lobby.get("host") and now - self.last_from_host < 6:
                 return          # 다른 방장(중복 방) 무시
             self.lobby, self.last_from_host = m, now
+            self.__dict__.setdefault("nrec", {}).update({mm["nick"]: mm.get("rec") for mm in m.get("members", [])
+                                                         if mm.get("rec")})
             if m.get("build") is not None and m.get("build") != BUILD and not getattr(self, "_warned_build", False):
                 self._warned_build = True
                 self.add_line("priv", f"⚠ 방장과 버전이 달라요 (방장 v{m.get('build')} / 나 v{BUILD}). "
@@ -1175,13 +1373,21 @@ class App:
             self.prev_phase, self.prev_alive = v.get("phase"), {p["id"]: p["a"] for p in v["players"]}
             self._ev_seen = max([e["id"] for e in v.get("ev", [])] + [0])   # 새 판: 지난 연출은 건너뜀
         first = self.last_seq == 0
-        if fresh and v.get("me") and v.get("phase") not in ("end", None) and v.get("day", 0) <= 1:
+        if fresh and v.get("me") and v.get("phase") not in ("end", None) and v.get("day", 0) <= 1 and not self.mini:
             try:
                 self.card_draw(v["me"], len(v.get("players", [])))
             except Exception:
                 import traceback
                 traceback.print_exc()
         self.view, self.view_at = v, now
+        # ⏱ 초시계: 받은 남은 시간을 그대로 쓰면 네트워크 지연 때문에 1초씩 왔다 갔다 함 → 내 시계로 마감 시각을 잡고,
+        #   같은 단계에선 1.5초 넘게 어긋날 때(시간 연장 등)만 다시 맞춤
+        tgt = now + float(v.get("rf", v.get("remain", 0)))
+        tk_ = (gid, v.get("phase"), v.get("day"))
+        if tk_ != getattr(self, "_t_key", None) or abs(tgt - getattr(self, "_t_end", 0)) > 1.5:
+            self._t_key, self._t_end = tk_, tgt
+        elif tgt < self._t_end:
+            self._t_end -= min(.05, self._t_end - tgt)               # 살짝 빠르면 아주 조금씩만 당김
         self.ncol = {p["n"]: p["c"] for p in v.get("players", []) if p.get("c")}
         self.ntier = {p["n"]: p.get("tier") for p in v.get("players", [])}
         if v.get("phase") == "end" and v.get("winner"):
@@ -1189,6 +1395,9 @@ class App:
         for c in v.get("chat", []):
             if c["s"] > self.last_seq:
                 self.last_seq = c["s"]
+                if self.card_hold:                              # 🎴 카드를 다 볼 때까지 채팅은 잠깐 모아 둠 (직업 스포 방지)
+                    self.held.append(c)
+                    continue
                 k = c["k"]
                 if k == "sys":
                     self.add_line("priv" if c.get("p") else "sys", c["x"])
@@ -1198,7 +1407,7 @@ class App:
                         except Exception:
                             pass
                 else:
-                    self.add_line(k, c["x"], c["n"], c.get("me"))
+                    self.add_line(k, c["x"], c["n"], c.get("me"), c.get("re"))
                     if not first and c.get("w"):
                         self.desk.say(c["w"], c["x"], k)
         self.phase_effects(v)
@@ -1222,7 +1431,7 @@ class App:
         v, lb = self.view, self.lobby
         now = time.time()
         if v:
-            remain = max(0, int(v["remain"] - (now - self.view_at)))
+            remain = max(0, math.ceil(getattr(self, "_t_end", now + v["remain"]) - now - 1e-6))
             self.l_timer.configure(text=f"{remain // 60}:{remain % 60:02d}" if v["phase"] != "end" else "")
             ph = v["phase"]
             day = f" {v['day']}" if ph in ("night", "day", "vote") and v["day"] else ""
@@ -1251,7 +1460,10 @@ class App:
     def draw_role(self):
         v = self.view
         me = (v or {}).get("me")
-        if me:
+        if me and self.card_hold:
+            self.l_role.configure(text="🎴 직업 카드를 뽑는 중…", fg=TXT)
+            self.l_desc.configure(text="카드를 고르면 내 직업이 공개돼요.")
+        elif me:
             icon = core.ROLE_ICON.get(me["role"], "")
             team = {"mafia": "마피아 팀", "jester": "중립 · 혼자 승리"}.get(me["team"], "시민 팀")
             dead = "  ·  💀 사망 (관전 중)" if not me["alive"] else ""
@@ -1411,6 +1623,8 @@ class App:
         rows = []
         if v:
             rows = v["players"]
+            if self.card_hold:                                  # 🎴 카드 뽑는 동안엔 직업 표시 숨김
+                rows = [dict(p_, r=None, tag=None) for p_ in rows]
         elif lb:
             mem = lb.get("members", [])
             total = max(lb.get("total", 0), len(mem), core.MIN_PLAYERS)
@@ -1501,6 +1715,8 @@ class App:
                 sub.append(core.ROLE_ICON.get(p["r"], "") + p["r"])
             elif p.get("tag"):
                 sub.append(p["tag"])
+            if p.get("wh") and alive and not small:              # 👻 오늘 유령이 가리킨 사람
+                sub.append("👻의심" if p["wh"] == "sus" else "👻믿음")
             if sub:
                 col = RED if (p.get("r") in core.MAFIA_TEAM or p.get("tag") == "마피아") else GOLD
                 cv.create_text(cx, cy + R + self.px(25), text=" ".join(sub), font=self.f(8, True), fill=col)
@@ -1526,8 +1742,8 @@ class App:
         rows, sims = [], {self.me}
         if v:
             for p in v["players"]:
-                role = p.get("r") if p["id"] != self.me else None
-                tag = role or (p.get("tag") if p.get("tag") in ("마피아", "마피아 아님") else None)
+                role = p.get("r") if p["id"] != self.me and not self.card_hold else None
+                tag = role or (p.get("tag") if p.get("tag") in ("마피아", "마피아 아님") and not self.card_hold else None)
                 if p.get("acc") and v["phase"] in ("defense", "judge"):
                     tag = "🎤 변론"
                 if p.get("turn"):
@@ -1538,6 +1754,8 @@ class App:
                     tag = "폭탄"
                 elif p.get("pen") and not tag:
                     tag = p["pen"]
+                if p.get("wh") and not tag and p["a"]:
+                    tag = "👻 의심" if p["wh"] == "sus" else "👻 믿음"
                 rows.append(dict(id=p["id"], n=p["n"], ch=p.get("ch"), ai=p["ai"], alive=p["a"], tier=p.get("tier"),
                                  sub=tag or (p.get("lean") if (p.get("lean") or "").startswith("→") else ""),
                                  mafia=(role in core.MAFIA_TEAM) or tag == "마피아"))
@@ -1549,7 +1767,7 @@ class App:
         elif self.mode == "solo" or self.host:
             rows = [dict(id=self.me, n=self.nick, ch=self.host.members[self.me].get("ch") if self.host else None,
                          ai=False, alive=True, tier=self.my_tier())]
-        show = self.st.get("chars", "all")
+        show = "off" if self.mini else self.st.get("chars", "all")
         if show == "off":
             rows = []
         elif show == "humans":
@@ -1633,7 +1851,9 @@ class App:
             self.desk.fx(self.me, "jump", 2.5)
         elif x.startswith("👻 어디선가"):
             m_ = re.search(r"「(.+)」", x)
-            B("유령의 속삭임", m_[1] if m_ else "", color=(180, 215, 255, 255), tint="#020818", dim=.45)
+            sus_ = "의심" in x
+            B("👻 유령: " + ("의심하세요!" if sus_ else "믿어도 돼요"), (m_[1] if m_ else "").replace("…", " —"),
+              color=(180, 215, 255, 255), tint="#020818", dim=.45)
             tn = nm(r"「(\S+?)님")
             if tn in ids:
                 self.desk.fx(ids[tn], "surprise", 2.5)
@@ -1694,6 +1914,8 @@ class App:
         if old is not None and old.winfo_exists():
             old.destroy()
         role, team = me["role"], core.ROLE_INFO.get(me["role"], ("town",))[0]
+        self.card_hold, self.held = True, []
+        self.root.after(40000, self.release_hold)                  # 혹시 창이 안 닫혀도 40초 뒤엔 풀기
         W, H = self.px(760), self.px(520)
         w = self.cardwin = tk.Toplevel(self.root)
         w.overrideredirect(True)
@@ -1732,6 +1954,9 @@ class App:
         def close(_=None):
             if w.winfo_exists():
                 w.destroy()
+            self.release_hold()
+
+        w.bind("<Destroy>", lambda e: self.root.after(10, self.release_hold) if e.widget is w else None)
 
         def pick(i):
             if st["phase"] != "deal":
@@ -1823,6 +2048,25 @@ class App:
             w.after(30, tick)
 
         tick()
+
+    def release_hold(self):
+        """카드 창이 닫힘 → 모아 둔 채팅(직업 안내 포함)을 이제 보여 줌."""
+        if not self.card_hold:
+            return
+        self.card_hold = False
+        held, self.held = self.held, []
+        for c in held:
+            k = c["k"]
+            if k == "sys":
+                self.add_line("priv" if c.get("p") else "sys", c["x"])
+            else:
+                self.add_line(k, c["x"], c["n"], c.get("me"), c.get("re"))
+        self._last_draw = None
+        self._desk_key = None
+        try:
+            self.redraw(True)
+        except Exception:
+            pass
 
     def phase_effects(self, v):
         ph = v.get("phase")
@@ -2002,9 +2246,12 @@ class App:
         self.focus_chat()
         v = self.view
         me = (v or {}).get("me")
-        if not me:
+        pid = self.hit(e.x, e.y)
+        if pid is None:
             return
-        self.pick_target(self.hit(e.x, e.y))
+        if not me or pid not in (me.get("targets") or []):     # 고를 대상이 아니면 → 그 사람 장갑·전적 카드
+            return self.profile_of_id(pid)
+        self.pick_target(pid)
 
     def draw_actions(self):
         tk = self.tk
@@ -2018,7 +2265,7 @@ class App:
                 total = self.host.total
                 hs = len(self.host.humans())
                 hint = (f"사람 {hs}명 + AI {max(0, max(total, core.MIN_PLAYERS) - hs)}명  ·  난이도 {self.host.diff}: "
-                        f"{core.DIFF_DESC[self.host.diff]}  ·  반말 {'허용' if self.host.banmal else '안 함'} · 💣 {'켜짐' if self.host.bomb else '꺼짐'}")
+                        f"{core.DIFF_DESC[core.norm_diff(self.host.diff)]}  ·  반말 {'허용' if self.host.banmal else '안 함'} · 💣 {'켜짐' if self.host.bomb else '꺼짐'}")
                 wait = self.host.waiting()
                 if wait:
                     names = ", ".join(self.host.nick_of(w) for w in wait[:3]) + (" 외" if len(wait) > 3 else "")
@@ -2026,12 +2273,13 @@ class App:
                 start = (f"준비 {hs - 1 - len(wait)}/{hs - 1}", None, None) if wait else ("시작 ▶", self.host_start, ACCENT)
                 btns = [("−", lambda: self.set_total(-1), SOFT), (f"총 {max(total, hs)}명", None, None),
                         ("+", lambda: self.set_total(1), SOFT), ("📋 직업", self.open_board, SOFT),
-                        start, ("난이도 " + self.host.diff, self.toggle_diff, SOFT, 1),
+                        start, ("◀", lambda: self.toggle_diff(-1), SOFT, 1), (f"난이도 {self.host.diff}/7", None, None, 1),
+                        ("▶", lambda: self.toggle_diff(1), SOFT, 1),
                         ("반말 " + ("ON" if self.host.banmal else "OFF"), self.toggle_banmal, SOFT, 1),
                         ("💣 " + ("ON" if self.host.bomb else "OFF"), self.toggle_bomb, SOFT, 1),
                         ("🧤 티어판", self.show_stats, SOFT, 1)]
             else:
-                dd = (self.lobby or {}).get("diff", "중")
+                dd = f'{core.norm_diff((self.lobby or {}).get("diff", 4))}/7'
                 if self.my_ready:
                     hint = f"✅ 준비 완료! 방장이 시작하길 기다려요  ·  난이도 {dd}"
                     btns = [("📋 직업판 보기", self.open_board, SOFT), ("🧤 티어판", self.show_stats, SOFT),
@@ -2127,7 +2375,14 @@ class App:
                 btns = [("대기실로 (다시 하기)", self.host_lobby, ACCENT)]
         if getattr(self, "size_mode", "big") == "chat":
             btns = [b for b in btns if b[1] is not None]
-        key = (hint, tuple(b[0] for b in btns))
+        if self.mini and v is None:                          # 간소화 대기실: 시작 버튼만
+            btns = [b for b in btns if "시작" in b[0]]
+        if self.mini and me and me.get("targets") and ph not in ("end", "lobby"):
+            lab = {"vote": "🗳 투표할 사람 ▾", "night": "🌙 능력 대상 ▾"}.get(ph, "🎯 고르기 ▾")
+            if me.get("ghost"):
+                lab = "👻 속삭일 사람 ▾" if self.wmode else "🔮 예언 ▾"
+            btns = [(lab, "PICK", SOFT)] + btns
+        key = (hint, tuple(b[0] for b in btns), self.mini)
         self.l_hint.configure(text=hint)
         if key == self._act_key:
             return
@@ -2140,7 +2395,7 @@ class App:
             if r not in rows:
                 rows[r] = tk.Frame(self.act_fr, bg=BG)
                 rows[r].pack(side="top", fill="x", pady=(0, self.px(3)))
-        if self.view:                                        # 게임 중엔 항상 투표판·티어판
+        if self.view and not self.mini:                      # 게임 중엔 항상 투표판·티어판
             if 0 not in rows:
                 rows[0] = tk.Frame(self.act_fr, bg=BG)
                 rows[0].pack(side="top", fill="x")
@@ -2152,6 +2407,10 @@ class App:
             fr = rows[b[3] if len(b) > 3 else 0]
             if cmd is None:
                 tk.Label(fr, text=text, bg=BG, fg=TXT, font=self.f(12, True)).pack(side="left", padx=self.px(8))
+            elif cmd == "PICK":
+                pb = self.btn(fr, text, None, col, small=True)
+                pb.configure(command=lambda pb=pb: self.mini_pick(pb))
+                pb.pack(side="left", padx=self.px(3))
             else:
                 side = "right" if "시작" in text else "left"
                 self.btn(fr, text, cmd, col, small=True).pack(side=side, padx=self.px(3))
@@ -2290,7 +2549,8 @@ class App:
                      wraplength=self.px(560)).pack(fill="x", padx=self.px(12), pady=(0, self.px(6)))
         bd = [(d_, v_) for d_, v_ in s["by_diff"].items() if v_[0]]
         if bd:
-            tk.Label(card, text="난이도별  " + "   ".join(f"{d_}: {v_[1]}승 / {v_[0]}판" for d_, v_ in bd), bg=PANEL, fg=SUB,
+            tk.Label(card, text="난이도별  " + "   ".join(f"{'Lv' + d_ if d_.isdigit() else d_}: {v_[1]}승 / {v_[0]}판"
+                                                for d_, v_ in sorted(bd, key=lambda x: (not x[0].isdigit(), x[0]))), bg=PANEL, fg=SUB,
                      font=self.f(9), anchor="w").pack(fill="x", padx=self.px(12), pady=(0, self.px(8)))
         # 단계표
         tk.Label(body, text="장갑 단계", bg=BG, fg=TXT, font=self.f(11, True), anchor="w").pack(fill="x", pady=(self.px(10), self.px(4)))
@@ -2321,7 +2581,16 @@ class App:
                 ph = self.glove_photo(tr or "white", self.px(22))
                 if ph is not None:
                     tk.Label(cell, image=ph, bg=PANEL).pack(side="left", padx=self.px(4))
-                tk.Label(cell, text=n_[:7] + (" ·AI" if ai else ""), bg=PANEL, fg=TXT, font=self.f(9, True)).pack(side="left", pady=self.px(4))
+                inf = tk.Frame(cell, bg=PANEL)
+                inf.pack(side="left", pady=self.px(3))
+                tk.Label(inf, text=n_[:7] + (" ·AI" if ai else ""), bg=PANEL, fg=TXT, font=self.f(9, True), anchor="w").pack(fill="x")
+                rc = None if ai else self.rec_of(n_)
+                sub_ = core.TIER.get(tr or "white", {}).get("name", "") if ai or not rc or not rc.get("g") else \
+                    f"{rc['g']}판 {rc['w'] * 100 // rc['g']}%"
+                tk.Label(inf, text=sub_, bg=PANEL, fg=SUB, font=self.f(8), anchor="w").pack(fill="x")
+                for w_ in (cell, inf, *inf.winfo_children(), *cell.winfo_children()):
+                    w_.configure(cursor="hand2")
+                    w_.bind("<Button-1>", lambda e, a_=(n_, tr, ai): self.open_profile(*a_))
             for c_ in range(3):
                 grid.grid_columnconfigure(c_, weight=1)
 
@@ -2512,6 +2781,8 @@ class App:
         self.lobby = self.view = None
         self.desk.clear()
         self._desk_key = None
+        if self.mini and getattr(self, "_geo_full", None):     # 시작 화면은 원래 크기로 (간소화 설정은 유지)
+            self.root.geometry(f"{self._geo_full[0]}x{self._geo_full[1]}")
         self.save_pos()
         self.build_start()
 
