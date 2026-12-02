@@ -250,7 +250,7 @@ def chick_icon(size=64):
     return im.resize((size, size), Image.LANCZOS)
 
 
-# ---------------------------------------------------------------- 👻 유령 · ✨ 기억 조각
+# ---------------------------------------------------------------- 👻 유령 · 🌟 기억 조각
 def ghost_img(src, face_right, glow=True):
     """내 캐릭터를 반투명 하늘색 유령으로 (아래쪽이 흐려지며 사라짐)."""
     im = src.copy().convert("RGBA")
@@ -1452,7 +1452,7 @@ class Desk:
             a.jump()
 
     def banner(self, title, sub="", color=(255, 255, 255, 255), tint="#000814", dim=0.45, shake=False):
-        if getattr(self, "muted", False):                 # 🗕 간소화 모드: 화면 연출 없음
+        if getattr(self, "muted", False):                 # ─ 간소화 모드: 화면 연출 없음
             return
         self.banners.append(dict(title=title, sub=sub, color=color, tint=tint, dimv=dim, shake=shake))
 
@@ -1531,7 +1531,7 @@ class Desk:
                      center=center)
         for a in avs:
             self.draw(a, now)
-        if getattr(self, "muted", False):                 # 🗕 간소화: 폭탄·룰렛·감옥·유령 등 바탕화면 효과 전부 숨김
+        if getattr(self, "muted", False):                 # ─ 간소화: 폭탄·룰렛·감옥·유령 등 바탕화면 효과 전부 숨김
             for k in list(self.extra):
                 self._xhide(k)
         else:

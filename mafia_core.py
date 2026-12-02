@@ -33,7 +33,7 @@ ROLE_INFO = {
     "월급루팡": ("jester", "중립. 투표로 처형되면 혼자 승리(퇴사 성공)! 일부러 수상하게 굴어 처형당하세요. 경찰 조사엔 '마피아 아님'으로 나와요."),
 }
 ROLE_ICON = {"마피아": "🔪", "스파이": "🕶", "마담": "💋", "경찰": "🚓", "의사": "💉", "기자": "📰",
-             "군인": "🪖", "정치인": "🏛", "영매": "🔮", "시민": "🙂",
+             "군인": "💂", "정치인": "🏛", "영매": "🔮", "시민": "🙂",
              "사기꾼": "🎭", "인사팀": "📢", "연인": "💕", "성직자": "⛪", "월급루팡": "🃏"}
 MAFIA_TEAM = ("마피아", "스파이", "마담", "사기꾼", "인사팀")
 MAFIA_KNOWN = ("마피아", "마담", "사기꾼", "인사팀")      # 처음부터 서로 알고 마피아 채팅을 함께 씀 (스파이는 접선해야)
@@ -134,19 +134,19 @@ MIN_PLAYERS, MAX_PLAYERS = 4, 12
 ROLE_TRAITS = {
     "마피아": ["🌙 밤마다 1명 제거", "🤝 동료 마피아·마담을 앎", "💬 밤에 마피아 채팅"],
     "스파이": ["🌙 밤마다 직업 1명 확인", "🤝 마피아를 찾으면 접선", "🚓 경찰 조사엔 '마피아 아님'"],
-    "마담": ["☀ 낮에 1명 유혹 (하루 1번)", "🔒 유혹당한 사람은 그날 밤 능력 못 씀", "🤝 처음부터 마피아와 서로 앎"],
-    "경찰": ["🌙 밤마다 1명 조사", "결과: 마피아 / 마피아 아님", "⚠ 밝히면 마피아의 표적"],
+    "마담": ["🌞 낮에 1명 유혹 (하루 1번)", "🔒 유혹당한 사람은 그날 밤 능력 못 씀", "🤝 처음부터 마피아와 서로 앎"],
+    "경찰": ["🌙 밤마다 1명 조사", "결과: 마피아 / 마피아 아님", "🚨 밝히면 마피아의 표적"],
     "의사": ["🌙 밤마다 1명 보호", "🙋 자기 자신도 가능", "💉 살리면 그 사람 이름 공개"],
     "기자": ["📰 게임 중 1번", "🌙 둘째 밤부터", "📢 다음 날 아침 직업 전체 공개"],
     "군인": ["🛡 마피아 공격 1번 버팀", "📢 버티면 군인 공개", "능력 사용 없음 (자동)"],
-    "정치인": ["🗳 투표 2표", "⚖ 투표로 처형 안 됨", "📢 처형될 상황이면 공개"],
+    "정치인": ["🗳 투표 2표", "🔨 투표로 처형 안 됨", "📢 처형될 상황이면 공개"],
     "영매": ["🌙 밤에 유령 채팅 대화", "👻 낮엔 유령 채팅 읽기만", "죽은 사람 정보를 들을 수 있음"],
     "시민": ["능력 없음", "🗣 토론과 투표로 추리", "다수가 힘"],
     "사기꾼": ["🚓 경찰 조사엔 '마피아 아님'", "🤝 처음부터 마피아와 서로 앎", "🎭 가짜 경찰 행세"],
     "인사팀": ["📢 게임 중 1번 인사발령", "🌙 둘째 밤부터", "직업을 모두에게 강제 공개"],
     "연인": ["💕 짝을 알고 시작", "🛡 짝이 공격받으면 대신 희생 (1번)", "서로 믿을 수 있는 확정 아군"],
     "성직자": ["⛪ 게임 중 1번 부활", "🌙 둘째 밤부터", "죽은 사람 1명을 아침에 되살림"],
-    "월급루팡": ["🃏 중립", "⚖ 투표로 처형되면 혼자 승리", "🚓 경찰 조사엔 '마피아 아님'"],
+    "월급루팡": ["🃏 중립", "🔨 투표로 처형되면 혼자 승리", "🚓 경찰 조사엔 '마피아 아님'"],
 }
 WIN_TEXT = {"mafia": "마피아 팀 수가 나머지 이상이 되면 승리", "town": "마피아를 모두 처형하면 승리",
             "jester": "투표로 처형되면 혼자 승리 (게임은 계속)"}
@@ -996,11 +996,11 @@ def heated(intent):
 
 # ---------------------------------------------------------------- 💣 폭탄 이벤트
 PENALTY_W = (("jail", 25), ("novote", 30), ("noability", 25), ("roulette", 20))
-ROULETTE = (("pass", "✅ 통과", 40), ("novote", "🗳 투표권 없음", 20), ("noability", "🚫 능력 사용 불가", 20),
+ROULETTE = (("pass", "🆗 통과", 40), ("novote", "🗳 투표권 없음", 20), ("noability", "🚫 능력 사용 불가", 20),
             ("jail", "🔒 감옥", 12), ("lost", "💀 능력 소멸", 8))
 PEN_SHORT = {"jail": "감옥", "novote": "투표X", "noability": "능력X", "roulette": "룰렛", "lost": "소멸", "pass": "통과"}
 PEN_LABEL = {"jail": "🔒 감옥행 (내일 아침 석방)", "novote": "🗳 오늘 투표권 없음", "noability": "🚫 오늘 밤 능력 사용 불가",
-             "roulette": "🎰 룰렛!", "lost": "💀 능력 소멸 (게임 끝까지)", "pass": "✅ 통과"}
+             "roulette": "🎰 룰렛!", "lost": "💀 능력 소멸 (게임 끝까지)", "pass": "🆗 통과"}
 # 폭탄이 가까이 오면: flee 도망 / stay 버팀 / approach 일부러 다가감
 BOMB_MOVE = {"지훈": "stay", "서연": "stay", "민재": "flee", "수빈": "flee", "현우": "stay", "지은": "flee",
              "도윤": "stay", "하린": "approach", "태호": "approach", "유나": "flee"}
@@ -1944,7 +1944,7 @@ class Game:
         if from_roulette:
             self._event("rres", who=pid, res=kind)
         if kind == "pass":
-            self.sys(f"{p.name} — ✅ 통과!")
+            self.sys(f"{p.name} — 🆗 통과!")
             self.pen_today[pid] = PEN_SHORT["pass"]
         else:
             self.sys(f"{p.name} — {PEN_LABEL[kind]}")             # 직업과 상관없이 같은 문구
@@ -2186,7 +2186,7 @@ class Game:
         for k in self.heat:
             self.heat[k] *= 0.6
         self._set_phase("day", now)
-        self.sys(f"☀ {self.day}일째 낮. 토론 시간입니다. 다 말했으면 [토론 끝] 을 누르세요.")
+        self.sys(f"🌞 {self.day}일째 낮. 토론 시간입니다. 다 말했으면 [토론 끝] 을 누르세요.")
         for b in self._live_brains():
             if b.id not in self.jailed:
                 b.on_day()
@@ -2272,7 +2272,7 @@ class Game:
 
     def _intro_timeout(self, pid):
         if self.phase == "selfintro":
-            self.sys(f"⏱ {self.name(pid)}님은 수줍음이 많으시네요~ 다음 분!")
+            self.sys(f"🕒 {self.name(pid)}님은 수줍음이 많으시네요~ 다음 분!")
             self._next_intro()
 
     def _after_intro(self, pid):
@@ -2337,9 +2337,9 @@ class Game:
         if why == "mafia":
             self.sys(f"💀 밤사이 {p.name}님이 마피아에게 당했습니다.{role}")
         else:
-            self.sys(f"⚖ {p.name}님이 투표로 처형되었습니다.{role}")
+            self.sys(f"🔨 {p.name}님이 투표로 처형되었습니다.{role}")
         if not p.ai:
-            self.sys("당신은 죽었습니다. 이제 👻 유령이에요! 방향키로 바탕화면을 떠다니며 ✨ 기억 조각 3개를 모으면 "
+            self.sys("당신은 죽었습니다. 이제 👻 유령이에요! 방향키로 바탕화면을 떠다니며 🌟 기억 조각 3개를 모으면 "
                      "산 사람들에게 속삭임(힌트)을 보낼 수 있고, 낮마다 🔮 오늘 처형될 사람을 예언해 점수를 모아요.", to=pid)
         for b in self.brains.values():
             b.on_death(pid, why)
@@ -2436,7 +2436,7 @@ class Game:
             aw.append(dict(id=best, icon="🎯", title="추리왕", why=f"투표 {n}번 중 {h}번 마피아 팀을 찍음"))
         if self.decisive:
             d = pick(list(self.decisive))[0]
-            aw.append(dict(id=d, icon="⚖", title="결정적 한 표", why="한 표 차이로 마피아 팀을 처형"))
+            aw.append(dict(id=d, icon="🔨", title="결정적 한 표", why="한 표 차이로 마피아 팀을 처형"))
         if self.abil:
             m = max(self.abil, key=lambda i: (self.abil[i], not self.players[i].ai))
             if self.abil[m] >= 2:
@@ -2524,7 +2524,7 @@ class Game:
             self.whisper(b.id, t.id, "sus", force=True)
 
     def frag_view(self, pid, now):
-        """✨ 기억 조각: 유령(사람)마다 바탕화면에 떠다니는 조각 (x, y 는 0~1)."""
+        """🌟 기억 조각: 유령(사람)마다 바탕화면에 떠다니는 조각 (x, y 는 0~1)."""
         p = self.players.get(pid)
         if not p or p.alive or p.ai or self.phase in ("end", "intro", "selfintro"):
             return []
@@ -2547,7 +2547,7 @@ class Game:
         if n >= 3:
             self.fragn[pid] = 0
             self.whisper_ok[pid] = 1                                 # 모아 둘 수는 없음 (최대 1번)
-            self.sys("✨ 기억 조각 3개를 모았어요! 👻 속삭임을 보낼 수 있어요 (낮에 산 사람들에게 힌트 한 줄)", to=pid)
+            self.sys("🌟 기억 조각 3개를 모았어요! 👻 속삭임을 보낼 수 있어요 (낮에 산 사람들에게 힌트 한 줄)", to=pid)
         self.version += 1
         return True
 
@@ -2586,7 +2586,7 @@ class Game:
             self.shield.discard(kill)
             kp = self.players[kill]
             kp.revealed = True
-            self.sys(f"🪖 {kp.name}님이 마피아의 공격을 버텨 냈습니다! {kp.name}님은 군인입니다.")
+            self.sys(f"💂 {kp.name}님이 마피아의 공격을 버텨 냈습니다! {kp.name}님은 군인입니다.")
             self._ab(kill, 2)
             for b in self.brains.values():
                 b.on_public_role(kill)
@@ -2694,7 +2694,7 @@ class Game:
         if top - second <= 1:                                    # 한 표 차이 → 그 사람에게 찍은 사람 모두가 결정타
             for v, t in self.votes.items():
                 if t == best[0] and not self.players[v].ai:
-                    self.sys("⚖ 당신의 한 표가 결정했습니다!", to=v)
+                    self.sys("🔨 당신의 한 표가 결정했습니다!", to=v)
         return True
 
     def vote_weight(self, pid):
@@ -2835,10 +2835,10 @@ class Game:
         self.ext_used.add((pid, self.day))
         if sec > 0:
             self.deadline += sec
-            self.sys(f"⏱ {p.name}님이 토론 시간을 {sec}초 늘렸어요.")
+            self.sys(f"🕒 {p.name}님이 토론 시간을 {sec}초 늘렸어요.")
         else:
             self.deadline = max(self.now + 10, self.deadline + sec)
-            self.sys(f"⏩ {p.name}님이 토론 시간을 {-sec}초 줄였어요.")
+            self.sys(f"» {p.name}님이 토론 시간을 {-sec}초 줄였어요.")
         self.version += 1
         return True
 
@@ -2854,7 +2854,7 @@ class Game:
 
     def say(self, pid, text, re_=None):
         """채팅. 밤에는 마피아(접선한 스파이 포함)만, 죽은 사람은 죽은 사람끼리.
-        re_: [이름, 그 사람 말] → ↩ 답장 (그 사람이 AI 면 그 AI 가 받음)."""
+        re_: [이름, 그 사람 말] → └ 답장 (그 사람이 AI 면 그 AI 가 받음)."""
         p = self.players.get(pid)
         text = (text or "").strip()[:200]
         if not p or not text:
@@ -3062,7 +3062,7 @@ class Game:
         ft = getattr(self, "_force_to", {}).pop(pid, None)
         if not who and not named and ft and self.now - ft[1] < 25 and ft[0] in self.brains \
                 and self.players[ft[0]].alive and ft[0] not in self.jailed:
-            who = [ft[0]]                                 # ↩ 답장으로 고른 AI
+            who = [ft[0]]                                 # └ 답장으로 고른 AI
         if not who and not named and not re.search(r"다들|여러분|모두|얘들아|너네", text):
             t, sc = self._implicit_to(pid)               # 이름 안 불러도 흐름상 누구한테 한 말인지
             ask = "?" in text or CHALLENGE_RE.search(text) or len(text) <= 14
@@ -3157,7 +3157,7 @@ class Game:
         llm = sum(1 for e in self.ai_log if e.get("big") is not None)
         fb = sum(1 for e in self.ai_log if e.get("big") is not None and e.get("src") != "claude")
         pct = fb * 100 / llm if llm else 0
-        warn = f"  ⚠ Claude 요청 중 기본 대사로 빠진 비율 {pct:.0f}%" if pct > 15 else ""
+        warn = f"  🚨 Claude 요청 중 기본 대사로 빠진 비율 {pct:.0f}%" if pct > 15 else ""
         return (f"📊 이번 판 AI: Sonnet {u['sonnet'][0]}회 / Haiku {u['haiku'][0]}회 / 기본 대사 {u['template'] + u['fallback']}회"
                 f" (Claude 실패·늦음·걸러짐 {fb}회), 예상 비용 ${cost:.3f}" + warn)
 
@@ -3404,7 +3404,7 @@ class Game:
         p = self.players[pid]
         if (q and x in self.players and not self.players[x].ai and scope == "all"
                 and (intent in DIRECT or intent.startswith(("ans_", "fu_", "tp_")) or intent in ("reply", "provoked"))):
-            self.__dict__.setdefault("_reply_ctx", {})[pid] = (x, q, self.now)   # ↩ 누구 말에 대한 대답인지 표시
+            self.__dict__.setdefault("_reply_ctx", {})[pid] = (x, q, self.now)   # └ 누구 말에 대한 대답인지 표시
         if pid in self.jailed and self.phase != "end":
             return                                         # 갇힌 AI 는 말 자체를 안 만듦 (Claude 호출도 X)
         if self.phase != "end" and scope == "all":
@@ -3658,11 +3658,11 @@ class Game:
                   for c in self.claims[-4:]]
         recent = []
         for m in self.chat:
-            if m["k"] == "sys" and m["x"][:1] in ("👉", "⏱", "🙋"):
+            if m["k"] == "sys" and m["x"][:1] in ("👉", "🕒", "🙋"):
                 continue                                      # 자기소개 진행 멘트는 대화 맥락에서 뺌
             if m["sc"] == "all" or (m["sc"] == "mafia" and pid in mids) or (m["sc"] == "dead" and not p.alive):
                 tag = "[마피아채팅] " if m["sc"] == "mafia" else ""
-                rp = f"(↩ {m['re'][0]}의 '{m['re'][1]}'에 대한 답장) " if m.get("re") else ""
+                rp = f"(└ {m['re'][0]}의 '{m['re'][1]}'에 대한 답장) " if m.get("re") else ""
                 recent.append(f"{tag}{m['n'] or '[사회자]'}: {rp}{m['x']}")
         b = self.brains.get(pid)
         sus_ids = [t for t in sorted(b.others(), key=b.score, reverse=True) if self.fair(t)][:2] if b else []
@@ -3709,7 +3709,7 @@ class Game:
                     big=self.want_big(pid, intent), dead=not p.alive, mood=mood,
                     lens=LENS.get(p.persona, ("", {}))[0],
                     news=[m["x"] for m in self.chat if m["k"] == "sys" and m["sc"] == "all" and m["s"] > self.day_seq - 40
-                          and m["x"][:1] in ("💀", "⚖", "📰", "💉", "🪖", "🌅", "🙏", "🏛", "🔥", "📊")][-5:],
+                          and m["x"][:1] in ("💀", "🔨", "📰", "💉", "💂", "🌅", "🙏", "🏛", "🔥", "📊")][-5:],
                     cands=[self.name(c) for c in self.open_cands(pid)],
                     critical=(f"지금은 결정적 순간: {len(self.alive_list())}명 남음. 오늘 틀리면 질 수 있음. "
                               "얼버무리지 말고 누가 마피아인지 근거로 결론 내고, 질문엔 반드시 대답") if self.critical() and self.phase in ("day", "vote", "defense", "judge") else "",
@@ -5574,7 +5574,7 @@ class KB:
         lines = [f"결과: {g.winner} 승리, {g.day}일째에 끝남, {len(g.players)}인, 난이도 {g.diff}",
                  "직업: " + ", ".join(tag.values())]
         for m in g.chat:
-            if m["k"] == "sys" and m.get("sc") == "all" and m["x"][:1] in ("💀", "⚖", "📰", "💉", "🪖", "📢", "⛪", "💕", "👻", "💼"):
+            if m["k"] == "sys" and m.get("sc") == "all" and m["x"][:1] in ("💀", "🔨", "📰", "💉", "💂", "📢", "⛪", "💕", "👻", "💼"):
                 lines.append(m["x"][:80])
         vl = {}
         for dd, v, x in g.vote_log:
@@ -5736,7 +5736,7 @@ def make_claude_stylist(api_key, model="claude-haiku-5-5", model_big=None):
             lines.append("직업이 확정 안 된 살아 있는 사람(마피아 후보): " + ", ".join(req["cands"]))
         lines.append("최근 채팅:\n" + ("\n".join(req["recent"]) or "(아직 없음)"))
         if req.get("critical"):
-            lines.append("⚠ " + req["critical"])
+            lines.append("🚨 " + req["critical"])
         if req.get("thread"):
             lines.append("지금 이어지는 대화:\n" + "\n".join(req["thread"]))
         if req.get("ends"):
@@ -5763,7 +5763,7 @@ def make_claude_stylist(api_key, model="claude-haiku-5-5", model_big=None):
                          "- 길이는 상황대로: 리액션은 한두 마디, 반박·추리는 2~3문장까지. 한 마디는 40자 안쪽, 길면 사람처럼 ' / '로 끊어 보내기(최대 3마디).\n"
                          "- memo 는 15자 안쪽으로 짧게. JSON 한 줄만 출력.\n"
                          "- 정말 할 말이 없으면 say 에 PASS.\n"
-                         + (f"⚠ 이번 말은 반드시 이 내용으로 (말투만 내 식대로): {req.get('hint', '')}\n" if req.get("must") else
+                         + (f"🚨 이번 말은 반드시 이 내용으로 (말투만 내 식대로): {req.get('hint', '')}\n" if req.get("must") else
                             f"(참고만 — 규칙 엔진이 떠올린 할 말: {req.get('hint', '')})\n") +
                          ""
                          + FMT_CHAT)

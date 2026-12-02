@@ -21,7 +21,7 @@ sys.path.insert(0, HERE)
 import mafia_core as core  # noqa: E402
 import desk as deskmod  # noqa: E402
 
-VERSION = "3.8"
+VERSION = "3.9"
 # 설정(닉네임·고유 ID·창 위치)은 PC마다 따로 — 게임 폴더를 압축해 나눠줘도 ID가 겹치지 않게
 APPDIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SnBMafia")
 SETTINGS = os.path.join(APPDIR, "settings.json")
@@ -211,7 +211,7 @@ class Host:
             return
         if t == "hi":
             if mid not in self.members and m.get("build") is not None and m.get("build") != BUILD:
-                self.notices.append(f"⚠ {str(m.get('nick', '?'))[:10]}님은 버전이 달라요 (상대 v{m.get('build')} / 나 v{BUILD}). "
+                self.notices.append(f"🚨 {str(m.get('nick', '?'))[:10]}님은 버전이 달라요 (상대 v{m.get('build')} / 나 v{BUILD}). "
                                     "둘 다 껐다 켜면 최신으로 맞춰져요.")
             if mid not in self.members:
                 used = {v.get("ch") for v in self.members.values()}
@@ -376,8 +376,8 @@ class Host:
 BG, PANEL, LINE, TXT, SUB = "#f4f5f9", "#ffffff", "#dde0e8", "#1f2330", "#6b7280"
 ACCENT, RED, GOLD, NIGHT = "#3d7bfd", "#e5484d", "#b7791f", "#e3e6fb"
 SOFT = "#e8ebf2"           # 보조 버튼 (밝은 회색, 글자는 진하게)
-PHASE_TXT = {"intro": "🎲 직업 확인", "selfintro": "🙋 자기소개", "night": "🌙 밤", "morning": "🌅 아침", "day": "☀ 낮 토론",
-             "vote": "🗳 투표", "defense": "🎤 최후 변론", "judge": "👍👎 찬반 투표", "verdict": "⚖ 결과",
+PHASE_TXT = {"intro": "🎲 직업 확인", "selfintro": "🙋 자기소개", "night": "🌙 밤", "morning": "🌅 아침", "day": "🌞 낮 토론",
+             "vote": "🗳 투표", "defense": "🎤 최후 변론", "judge": "👍👎 찬반 투표", "verdict": "🔨 결과",
              "end": "🏁 게임 끝"}
 PHASE_BG = {"night": NIGHT, "intro": "#ece6fb", "selfintro": "#e2f4e6", "morning": "#fdf0dc", "day": "#e2eefc",
             "vote": "#fce4e7", "defense": "#fde9d4", "judge": "#fce4e7", "verdict": "#fce4e7", "end": "#e1f5e7"}
@@ -442,10 +442,10 @@ class App:
         for d, k in ((-1, "Left"), (1, "Right")):
             self.root.bind_all(f"<KeyPress-{k}>", lambda e, d=d: self.key_walk(d, True, e))
             self.root.bind_all(f"<KeyRelease-{k}>", lambda e, d=d: self.key_walk(d, False, e))
-        self.root.bind_all("<Control-m>", lambda e: (self.ctrl_m(), "break")[1])   # 🗕 몰래모드 (몰래 모드) · 두 번 = 완전 숨김
+        self.root.bind_all("<Control-m>", lambda e: (self.ctrl_m(), "break")[1])   # ─ 몰래모드 (몰래 모드) · 두 번 = 완전 숨김
         self.root.bind_all("<Control-M>", lambda e: (self.ctrl_m(), "break")[1])
         self._cm_t = 0.0
-        self.root.bind_all("<F1>", lambda e: (self.open_keys(), "break")[1])   # ⌨ 단축키 가이드
+        self.root.bind_all("<F1>", lambda e: (self.open_keys(), "break")[1])   # ? 단축키 가이드
         self.card_hold, self.held = False, []
         self.mini = bool(self.st.get("mini"))               # 몰래모드로 끝냈으면 다음 방도 몰래모드로
         self.root.bind_all("<KeyPress-Up>", lambda e: self.key_jump())
@@ -521,7 +521,7 @@ class App:
         lk.pack(side="bottom", pady=(self.px(4), 0))
         lk.bind("<Button-1>", lambda e: self.ask_key())
         upd = os.environ.get("SNB_UPDATED")
-        tk.Label(fr, text=(f"✨ 새 버전으로 업데이트됨 (v{BUILD})" if upd else f"v{VERSION} · 빌드 {BUILD}"),
+        tk.Label(fr, text=(f"🌟 새 버전으로 업데이트됨 (v{BUILD})" if upd else f"v{VERSION} · 빌드 {BUILD}"),
                  bg=BG, fg=GOLD if upd else "#555b6e", font=self.f(9 if upd else 8)).pack(side="bottom")
         self.e_nick.focus_set()
         self.e_nick.bind("<Return>", lambda e: self.e_room.focus_set())
@@ -638,10 +638,10 @@ class App:
         self.upper_h = self.st.get("upper_h")
         self.l_phase = tk.Label(top, text="대기실", bg=PANEL, fg=TXT, font=self.f(15, True), anchor="w")
         self.l_phase.pack(side="left", padx=self.px(12), pady=self.px(8))
-        self.b_mini = tk.Button(top, text="🗕", command=self.toggle_mini, bg=PANEL, fg=SUB, relief="flat", bd=0,
+        self.b_mini = tk.Button(top, text="─", command=self.toggle_mini, bg=PANEL, fg=SUB, relief="flat", bd=0,
                                 font=self.f(11, True), cursor="hand2", activebackground=PANEL)
         self.b_mini.pack(side="right", padx=(0, self.px(8)))
-        tk.Button(top, text="⌨", command=self.open_keys, bg=PANEL, fg=SUB, relief="flat", bd=0, font=self.f(11, True),
+        tk.Button(top, text="?", command=self.open_keys, bg=PANEL, fg=SUB, relief="flat", bd=0, font=self.f(11, True),
                   cursor="hand2", activebackground=PANEL).pack(side="right")
         self.l_timer = tk.Label(top, text="", bg=PANEL, fg=GOLD, font=self.f(15, True))
         self.l_timer.pack(side="right", padx=self.px(6))
@@ -740,7 +740,7 @@ class App:
             self.root.after_idle(self.update_jump)
         self.txt.configure(yscrollcommand=_ys)
         self.txt.bind("<Double-Button-1>", self.flag_line)
-        self.txt.bind("<Button-3>", self.reply_menu)              # 우클릭 → ↩ 답장
+        self.txt.bind("<Button-3>", self.reply_menu)              # 우클릭 → └ 답장
         self.txt.bind("<Button-2>", self.reply_menu)              # (맥 트랙패드)
         for txt, d in (("◀", -1), ("▶", 1)):
             b = self.btn(inp, txt, None, SOFT, small=True)
@@ -748,20 +748,20 @@ class App:
             b.bind("<ButtonPress-1>", lambda e, d=d: self.desk.walk(d))
             b.bind("<ButtonRelease-1>", lambda e: self.desk.stop())
             b.pack(side="left", padx=(0, self.px(3)))
-        bj = self.btn(inp, "⤒", lambda: self.key_jump(force=True), SOFT, small=True)
+        bj = self.btn(inp, "▲", lambda: self.key_jump(force=True), SOFT, small=True)
         bj.configure(padx=self.px(6))
         bj.pack(side="left", padx=(0, self.px(3)))
-        bp = self.btn(inp, "⬇", lambda: self.bomb_pass_ui(), SOFT, small=True)   # 💣 건네기
+        bp = self.btn(inp, "▼", lambda: self.bomb_pass_ui(), SOFT, small=True)   # 💣 건네기
         bp.configure(padx=self.px(6))
         bp.pack(side="left", padx=(0, self.px(6)))
         self.inp_fr = inp
         self.reply_bar = tk.Frame(self.root, bg="#eef1fb")
         self.l_reply = tk.Label(self.reply_bar, text="", bg="#eef1fb", fg="#4a5bd4", font=self.f(9, True), anchor="w")
         self.l_reply.pack(side="left", fill="x", expand=True, padx=(self.px(10), 0), pady=self.px(2))
-        tk.Button(self.reply_bar, text="✕", command=lambda: self.set_reply(None), bg="#eef1fb", fg=SUB, relief="flat",
+        tk.Button(self.reply_bar, text="X", command=lambda: self.set_reply(None), bg="#eef1fb", fg=SUB, relief="flat",
                   bd=0, font=self.f(9, True), cursor="hand2").pack(side="right", padx=self.px(8))
         self.reply_to = None
-        self.inp_move = [b_ for b_ in inp.winfo_children()]          # ◀ ▶ ⤒ ⬇ (몰래모드 모드에선 숨김)
+        self.inp_move = [b_ for b_ in inp.winfo_children()]          # ◀ ▶ ▲ ▼ (몰래모드 모드에선 숨김)
         self.e_chat = tk.Entry(inp, font=self.f(11), bg=PANEL, fg=TXT, insertbackground=TXT, relief="flat",
                                highlightthickness=1, highlightbackground=LINE, highlightcolor=ACCENT)
         self.e_chat.pack(side="left", fill="x", expand=True, ipady=self.px(5))
@@ -778,7 +778,7 @@ class App:
             self.mini = False
             self.toggle_mini()
 
-    # ------------------------------------------------ 🗕 몰래모드 (몰래 모드): 채팅창만 작게, 캐릭터·연출 모두 숨김
+    # ------------------------------------------------ ─ 몰래모드 (몰래 모드): 채팅창만 작게, 캐릭터·연출 모두 숨김
     def toggle_mini(self):
         if not getattr(self, "chat_fr", None) or not self.chat_fr.winfo_exists():
             return
@@ -797,7 +797,7 @@ class App:
             fw = self._geo_full[0]
             w, h = self.px(320), self.px(280)
             self.root.geometry(f"{w}x{h}+{x + max(0, fw - w)}+{y}")
-            self.b_mini.configure(text="⤢")
+            self.b_mini.configure(text="□")
             self.size_mode = None
             self.apply_size("chat")
         else:
@@ -806,7 +806,7 @@ class App:
             w, h = getattr(self, "_geo_full", (self.px(440), self.px(760)))
             x, y = self.root.winfo_x(), self.root.winfo_y()
             self.root.geometry(f"{w}x{h}+{max(0, x - (w - self.root.winfo_width()))}+{y}")
-            self.b_mini.configure(text="🗕")
+            self.b_mini.configure(text="─")
             self.size_mode = None
             self.root.update_idletasks()
             self.apply_size(self.size_for_height())
@@ -859,7 +859,7 @@ class App:
         self._cm_job = self.root.after(350, single)
 
     def hide_all(self):
-        """🫥 완전 숨김: 창을 작업 표시줄로 내림 (몰래모드 상태 유지 → 캐릭터·연출도 없음).
+        """🙈 완전 숨김: 창을 작업 표시줄로 내림 (몰래모드 상태 유지 → 캐릭터·연출도 없음).
         되돌리기: 작업 표시줄 아이콘 클릭, 또는 Ctrl+M (Windows)."""
         self.desk.muted = True
         for w_ in ("cardwin", "profwin", "popup"):
@@ -1125,7 +1125,7 @@ class App:
         txt, col = self.status
         if self.new_build and not getattr(self, "_told_new", False):
             self._told_new = True
-            self.add_line("priv", f"✨ 새 버전(v{self.new_build})이 나왔어요. 판이 끝나면 껐다 켜 주세요.")
+            self.add_line("priv", f"🌟 새 버전(v{self.new_build})이 나왔어요. 판이 끝나면 껐다 켜 주세요.")
         if self.mode == "solo":
             self.l_room.configure(text="🧪 혼자 연습 모드", fg=SUB)
         else:
@@ -1182,7 +1182,7 @@ class App:
 
     def add_line(self, kind, text, name="", mine=False, re_=None):
         """카톡처럼: 말한 사람 색 동그라미 + 이름(연속이면 생략) + 옅은 색 말풍선, 내 말은 오른쪽, 사회자는 가운데.
-        re_: [사람 이름, 그 사람 말 앞부분] → 누구 말에 대한 대답인지 ↩ 인용 한 줄."""
+        re_: [사람 이름, 그 사람 말 앞부분] → 누구 말에 대한 대답인지 └ 인용 한 줄."""
         if not mine:
             self.flash_until = time.time() + 3.5
         t = self.txt
@@ -1199,7 +1199,7 @@ class App:
         elif mine:
             pre = {"mafia": "[마피아] ", "dead": "[유령] "}.get(kind, "")
             if re_ and len(re_) >= 2:
-                t.insert("end", f"↩ {re_[0]}: {re_[1]}\n", ("mine", "reply"))
+                t.insert("end", f"└ {re_[0]}: {re_[1]}\n", ("mine", "reply"))
             t.insert("end", pre + text, ("mine", "minebg", mt))
             t.insert("end", "\n", ("mine",))
             self._last_spk = (name, kind, True)
@@ -1222,7 +1222,7 @@ class App:
                     t.image_create("end", image=ph, align="center", padx=1)
                 t.insert("end", "\n", ("head",))
             if re_ and len(re_) >= 2:
-                t.insert("end", f"↩ {re_[0]}: {re_[1]}\n", ("body", "reply"))
+                t.insert("end", f"└ {re_[0]}: {re_[1]}\n", ("body", "reply"))
             t.insert("end", text, ("body", "nbg", mt))
             t.insert("end", "\n", ("body",))
             self._last_spk = (name, kind, False)
@@ -1263,7 +1263,7 @@ class App:
         self.b_jump.place_forget()
         self.root.after(80, self.update_jump)
 
-    # ------------------------------------------------ ↩ 답장
+    # ------------------------------------------------ └ 답장
     def reply_menu(self, e):
         idx = self.txt.index(f"@{e.x},{e.y}")
         mt = next((tg for tg in self.txt.tag_names(idx) if tg.startswith("msg")), None)
@@ -1275,7 +1275,7 @@ class App:
         if not m or not self.chat_mode()[0]:
             return "break"
         menu = self.tk.Menu(self.root, tearoff=0, font=self.f(10))
-        menu.add_command(label=f"↩ {m[0]}에게 답장", command=lambda: self.set_reply(m[:2]))
+        menu.add_command(label=f"└ {m[0]}에게 답장", command=lambda: self.set_reply(m[:2]))
         try:
             menu.tk_popup(e.x_root, e.y_root)
         finally:
@@ -1289,7 +1289,7 @@ class App:
             return
         if m:
             q = m[1] if len(m[1]) <= 20 else m[1][:20] + "…"
-            self.l_reply.configure(text=f"↩ {m[0]}에게 답장 중: {q}")
+            self.l_reply.configure(text=f"└ {m[0]}에게 답장 중: {q}")
             bar.pack(side="bottom", fill="x", padx=self.px(10), after=self.inp_fr)
             self.focus_chat()
         else:
@@ -1609,7 +1609,7 @@ class App:
                                                          if mm.get("rec")})
             if m.get("build") is not None and m.get("build") != BUILD and not getattr(self, "_warned_build", False):
                 self._warned_build = True
-                self.add_line("priv", f"⚠ 방장과 버전이 달라요 (방장 v{m.get('build')} / 나 v{BUILD}). "
+                self.add_line("priv", f"🚨 방장과 버전이 달라요 (방장 v{m.get('build')} / 나 v{BUILD}). "
                                       "껐다 켜면 최신으로 맞춰져요.")
             if self.status[1] == RED:
                 self.status = ("연결됨", SUB)
@@ -1650,7 +1650,7 @@ class App:
                 import traceback
                 traceback.print_exc()
         self.view, self.view_at = v, now
-        # ⏱ 초시계: 받은 남은 시간을 그대로 쓰면 네트워크 지연 때문에 1초씩 왔다 갔다 함 → 내 시계로 마감 시각을 잡고,
+        # 🕒 초시계: 받은 남은 시간을 그대로 쓰면 네트워크 지연 때문에 1초씩 왔다 갔다 함 → 내 시계로 마감 시각을 잡고,
         #   같은 단계에선 1.5초 넘게 어긋날 때(시간 연장 등)만 다시 맞춤
         tgt = now + float(v.get("rf", v.get("remain", 0)))
         tk_ = (gid, v.get("phase"), v.get("day"))
@@ -1671,7 +1671,7 @@ class App:
                 k = c["k"]
                 if k == "sys":
                     self.add_line("priv" if c.get("p") else "sys", c["x"])
-                    if not first and (not c.get("p") or c["x"].startswith("⚖ 당신의 한 표")):
+                    if not first and (not c.get("p") or c["x"].startswith("🔨 당신의 한 표")):
                         try:
                             self.sys_fx(c["x"], v)
                         except Exception:
@@ -1708,8 +1708,8 @@ class App:
             label = PHASE_TXT.get(ph, ph) + day
             if ph == "end":
                 label = "🎉 시민 팀 승리!" if v["winner"] == "시민" else "😈 마피아 팀 승리!"
-            if self.mini:                                      # 🫥 몰래 모드: 위 제목만 무난하게
-                label = "⏱ 시간"
+            if self.mini:                                      # 🙈 몰래 모드: 위 제목만 무난하게
+                label = "🕒 시간"
             self.l_phase.configure(text=label)
             bgc = PHASE_BG.get(ph, PANEL) if not self.mini else PANEL
             self.l_phase.master.configure(bg=bgc)
@@ -1901,7 +1901,7 @@ class App:
             mem = lb.get("members", [])
             total = max(lb.get("total", 0), len(mem), core.MIN_PLAYERS)
             rows = [dict(id=m["id"], n=m["nick"], ai=False, a=True, c=core.COLORS[i % 12], r=None, tier=m.get("tier"),
-                         tag=None if m["id"] == lb.get("host") else ("✅ 준비" if m.get("rdy") else "⏳ 준비 전"),
+                         tag=None if m["id"] == lb.get("host") else ("🆗 준비" if m.get("rdy") else "🕒 준비 전"),
                          rdy=bool(m.get("rdy")), host=m["id"] == lb.get("host")) for i, m in enumerate(mem)]
             rows += [dict(id=None, n="AI", ai=True, a=True, c=SOFT, r=None, tag=None, ghost=True)
                      for _ in range(total - len(mem))]
@@ -1958,7 +1958,7 @@ class App:
             if p.get("tier") in core.TIER:
                 self.draw_glove(cv, cx - R * .8, cy - R * .78, R * (.5 if small else .42), p["tier"])
             if not alive:
-                cv.create_text(cx, cy, text="✕", font=self.f(15 if small else 26, True), fill=RED)
+                cv.create_text(cx, cy, text="X", font=self.f(15 if small else 26, True), fill=RED)
             name = p["n"] + ("" if small or pid != self.me else " (나)")
             if small and p.get("ai"):
                 name += "·AI"
@@ -1977,7 +1977,7 @@ class App:
                     cv.create_text(cx + R + self.px(3), cy - R + self.px(4), text=str(p["v"]), font=self.f(8, True), fill="white")
                 if (v and v["phase"] == "vote" and p.get("voted")) or (v and v["phase"] == "day" and p.get("rd")) \
                         or (not v and p.get("rdy") and not p.get("host")):
-                    cv.create_text(cx - R - self.px(3), cy + R - self.px(3), text="✔", font=self.f(8, True), fill="#2f9e44")
+                    cv.create_text(cx - R - self.px(3), cy + R - self.px(3), text="●", font=self.f(8, True), fill="#2f9e44")
                 self.cells.append((pid, cx, cy, R + self.px(8)))
                 continue
             sub = []
@@ -2003,7 +2003,7 @@ class App:
                 cv.create_text(bx, by, text=str(p["v"]), font=self.f(9, True), fill="white")
             if (v and v["phase"] == "vote" and p.get("voted")) or (v and v["phase"] == "day" and p.get("rd")) \
                     or (not v and p.get("rdy") and not p.get("host")):
-                cv.create_text(cx + R + self.px(2), cy + R - self.px(4), text="✔", font=self.f(10, True), fill="#2f9e44")
+                cv.create_text(cx + R + self.px(2), cy + R - self.px(4), text="●", font=self.f(10, True), fill="#2f9e44")
             self.cells.append((pid, cx, cy, R + self.px(10)))
 
     # ------------------------------------------------ 바탕화면 캐릭터
@@ -2118,7 +2118,7 @@ class App:
         ids = {p["n"]: p["id"] for p in v.get("players", [])}
         nm = lambda pat: (re.search(pat, x) or [None, ""])[1]
         B = self.desk.banner
-        if x.startswith("⚖ 당신의 한 표"):
+        if x.startswith("🔨 당신의 한 표"):
             B("결정적 한 표!", "당신의 표가 결과를 갈랐어요", color=(255, 214, 90, 255), tint="#140c00", dim=.4, shake=True)
             self.desk.fx(self.me, "jump", 2.5)
         elif x.startswith("👻 어디선가"):
@@ -2162,8 +2162,8 @@ class App:
             B("치료 성공!", f"의사가 {n}님을 살렸어요", color=(130, 235, 170, 255), tint="#00140a", dim=.4)
             if n in ids:
                 self.desk.fx(ids[n], "jump", 2.5)
-        elif x.startswith("🪖"):
-            n = nm(r"🪖 (\S+?)님이")
+        elif x.startswith("💂"):
+            n = nm(r"💂 (\S+?)님이")
             B("버텨 냈다!", f"{n}님은 군인", color=(170, 205, 255, 255), tint="#00081a", dim=.4, shake=True)
             if n in ids:
                 self.desk.fx(ids[n], "jump", 2.5)
@@ -2275,7 +2275,7 @@ class App:
             if me.get("mates"):
                 cv.create_text(W * .34, H * .93, text="동료: " + ", ".join(me["mates"]), fill="#ff9aa5",
                                font=self.f(10, True))
-            cv.create_text(W - self.px(16), self.px(16), text="✕", fill="#8a93ad", anchor="ne", font=self.f(12, True),
+            cv.create_text(W - self.px(16), self.px(16), text="X", fill="#8a93ad", anchor="ne", font=self.f(12, True),
                            tags="x")
             cv.tag_bind("x", "<Button-1>", close)
             cv.bind("<Button-1>", close)
@@ -2542,7 +2542,7 @@ class App:
                 wait = self.host.waiting()
                 if wait:
                     names = ", ".join(self.host.nick_of(w) for w in wait[:3]) + (" 외" if len(wait) > 3 else "")
-                    hint = f"⏳ 준비 기다리는 중: {names}  ·  모두 준비하면 시작할 수 있어요"
+                    hint = f"🕒 준비 기다리는 중: {names}  ·  모두 준비하면 시작할 수 있어요"
                 start = (f"준비 {hs - 1 - len(wait)}/{hs - 1}", None, None) if wait else ("시작 ▶", self.host_start, ACCENT)
                 btns = [("−", lambda: self.set_total(-1), SOFT), (f"총 {max(total, hs)}명", None, None),
                         ("+", lambda: self.set_total(1), SOFT), ("📋 직업", self.open_board, SOFT),
@@ -2554,15 +2554,15 @@ class App:
             else:
                 dd = f'{core.norm_diff((self.lobby or {}).get("diff", 4))}/7'
                 if self.my_ready:
-                    hint = f"✅ 준비 완료! 방장이 시작하길 기다려요  ·  난이도 {dd}"
+                    hint = f"🆗 준비 완료! 방장이 시작하길 기다려요  ·  난이도 {dd}"
                     btns = [("📋 직업판 보기", self.open_board, SOFT), ("🧤 티어판", self.show_stats, SOFT),
                             ("준비 취소", self.toggle_ready, SOFT)]
                 else:
                     hint = f"준비 버튼을 눌러 주세요 👋  ·  난이도 {dd}: {core.DIFF_DESC.get(dd, '')}"
                     btns = [("📋 직업판 보기", self.open_board, SOFT), ("🧤 티어판", self.show_stats, SOFT),
-                            ("✅ 준비", self.toggle_ready, ACCENT)]
+                            ("🆗 준비", self.toggle_ready, ACCENT)]
         elif me.get("ghost") and ph in ("day", "vote", "night", "defense", "judge", "verdict", "morning"):
-            frag = f"✨ 조각 {me.get('fragn', 0)}/3" if not me.get("whisper") else "✨ 속삭임 준비됨"
+            frag = f"🌟 조각 {me.get('fragn', 0)}/3" if not me.get("whisper") else "🌟 속삭임 준비됨"
             gp = me.get("gpred")
             gpn = "없음" if gp == "none" else next((p["n"] for p in v["players"] if p["id"] == gp), "")
             stat = f"{frag} · 🔮 {me.get('gpts', 0)}점"
@@ -2571,13 +2571,13 @@ class App:
                 btns = [("취소", lambda: setattr(self, "wmode", None) or self.redraw(True), SOFT)]
             elif ph in ("day", "vote"):
                 hint = (f"🔮 예언: 오늘 처형될 사람을 클릭 (지금: {gpn})" if gp else "🔮 예언: 오늘 처형될 사람을 클릭하세요") + \
-                       f"  ·  {stat}  ·  방향키로 유령을 움직여 ✨를 모으세요"
+                       f"  ·  {stat}  ·  방향키로 유령을 움직여 🌟를 모으세요"
                 btns = [("🔮 처형 없음", lambda: self.do_act("gpred", "none"), SOFT)]
                 if me.get("whisper"):                             # 줄이 넘치지 않게 둘째 줄로
                     btns += [("👻 의심하라", lambda: setattr(self, "wmode", "sus") or self.redraw(True), "#6b5bd6", 1),
                              ("👻 믿으라", lambda: setattr(self, "wmode", "safe") or self.redraw(True), "#6b5bd6", 1)]
             else:
-                hint = f"👻 유령이에요. 방향키로 떠다니며 ✨ 기억 조각을 모으세요  ·  {stat}"
+                hint = f"👻 유령이에요. 방향키로 떠다니며 🌟 기억 조각을 모으세요  ·  {stat}"
         elif ph == "night":
             if me.get("act"):
                 if me.get("picked") and not (me["role"] in ("마피아", "의사")):
@@ -2594,28 +2594,28 @@ class App:
                                 else "  (아바타 클릭)")
             btns = [("토론 끝", lambda: self.do_act("ready"), SOFT)] if not me.get("ready") else []
             if me.get("ext"):
-                btns += [("⏱ +20초", lambda: self.do_act("extend", "+"), SOFT)]
+                btns += [("🕒 +20초", lambda: self.do_act("extend", "+"), SOFT)]
         elif ph == "day" and me.get("jailed"):
             hint = "🔒 감옥에 있어요. 내일 아침에 풀려나요 (채팅은 읽기만)"
         elif ph == "day" and me.get("spin"):
             hint = "🎰 룰렛을 돌리세요! (↑ 키 또는 버튼 · 5초 뒤 자동)"
             btns = [("🎰 돌리기", lambda: self.do_act("spin"), ACCENT)]
         elif ph == "day" and me.get("holder"):
-            hint = "💣 폭탄을 들고 있어요! ← → 로 다가가서 ↓ (또는 ⬇ 버튼) 로 건네세요"
-            btns = [("⬇ 건네기", self.bomb_pass_ui, ACCENT)]
+            hint = "💣 폭탄을 들고 있어요! ← → 로 다가가서 ↓ (또는 ▼ 버튼) 로 건네세요"
+            btns = [("▼ 건네기", self.bomb_pass_ui, ACCENT)]
         elif ph == "day" and v.get("bomb"):
             hint = "💣 폭탄이 돌고 있어요! 들고 있는 사람에게서 도망치세요 (← → · Shift 달리기 · ↑ 점프)"
             btns = [("토론 끝 (💣 중)", None, None)]
         elif ph == "day":
             if me.get("alive"):
                 if me.get("ready"):
-                    hint = "✔ 토론 끝 표시함. 모두 누르면 바로 투표로 넘어가요."
+                    hint = "● 토론 끝 표시함. 모두 누르면 바로 투표로 넘어가요."
                 else:
                     hint = "💬 토론하세요. 이름을 넣어 말하면 AI 들도 반응해요."
                     btns = [("토론 끝", lambda: self.do_act("ready"), SOFT)]
                 if me.get("ext"):                     # 하루 한 번: 시간 늘리기 / 줄이기
-                    btns += [("⏱ +20초", lambda: self.do_act("extend", "+"), SOFT),
-                             ("⏩ −20초", lambda: self.do_act("extend", "-"), SOFT)]
+                    btns += [("🕒 +20초", lambda: self.do_act("extend", "+"), SOFT),
+                             ("» −20초", lambda: self.do_act("extend", "-"), SOFT)]
         elif ph == "vote" and me.get("alive") and not me.get("targets") and (me.get("jailed") or me.get("novote")):
             hint = "🔒 감옥에 있어서 투표할 수 없어요" if me.get("jailed") else "🗳 오늘은 투표권이 없어요 (폭탄 패널티)"
         elif ph == "vote":
@@ -2638,8 +2638,8 @@ class App:
                 j = me.get("judge")
                 hint = f"👍👎 {v.get('accused', '')}님 처형에 " + ("찬성했어요 (바꿀 수 있어요)" if j is True else
                                                                 "반대했어요 (바꿀 수 있어요)" if j is False else "찬성 / 반대?")
-                btns = [("👍 찬성" + (" ✔" if j is True else ""), lambda: self.do_act("judge", True), "#b8434f"),
-                        ("👎 반대" + (" ✔" if j is False else ""), lambda: self.do_act("judge", False), "#3f6fb5")]
+                btns = [("👍 찬성" + (" ●" if j is True else ""), lambda: self.do_act("judge", True), "#b8434f"),
+                        ("👎 반대" + (" ●" if j is False else ""), lambda: self.do_act("judge", False), "#3f6fb5")]
             elif me.get("accused"):
                 hint = "🙏 다들 찬반을 고르는 중… 운명을 기다리세요"
         elif ph == "end":
@@ -2651,9 +2651,9 @@ class App:
         if self.mini and v is None:                          # 몰래모드 대기실: 시작 버튼만
             btns = [b for b in btns if "시작" in b[0]]
         if self.mini and me and me.get("targets") and ph not in ("end", "lobby"):
-            lab = {"vote": "🗳 투표할 사람 ▾", "night": "🌙 능력 대상 ▾"}.get(ph, "🎯 고르기 ▾")
+            lab = {"vote": "🗳 투표할 사람 ▼", "night": "🌙 능력 대상 ▼"}.get(ph, "🎯 고르기 ▼")
             if me.get("ghost"):
-                lab = "👻 속삭일 사람 ▾" if self.wmode else "🔮 예언 ▾"
+                lab = "👻 속삭일 사람 ▼" if self.wmode else "🔮 예언 ▼"
             btns = [(lab, "PICK", SOFT)] + btns
         key = (hint, tuple(b[0] for b in btns), self.mini)
         self.l_hint.configure(text=hint)
@@ -2729,27 +2729,27 @@ class App:
         return f
 
     KEYS = [
-        ("🫥 몰래 하기", [("Ctrl + M", "몰래모드 켜기 / 끄기 (채팅창만 작게, 캐릭터·연출 숨김)"),
+        ("🙈 몰래 하기", [("Ctrl + M", "몰래모드 켜기 / 끄기 (채팅창만 작게, 캐릭터·연출 숨김)"),
                        ("Ctrl + M 빠르게 두 번", "창을 작업 표시줄로 완전히 숨기기"),
                        ("Ctrl + M (숨긴 상태)", "다시 열기 — 다른 프로그램을 보고 있어도 됨"),
-                       ("🗕 / ⤢ 버튼", "몰래모드 켜기 / 펼치기")]),
+                       ("─ / □ 버튼", "몰래모드 켜기 / 펼치기")]),
         ("💬 채팅", [("Enter", "보내기"),
-                    ("우클릭 (채팅 줄)", "↩ 그 사람에게 답장"),
+                    ("우클릭 (채팅 줄)", "└ 그 사람에게 답장"),
                     ("더블클릭 (채팅 줄)", "중요한 말 표시"),
                     ("↓ 새 메시지 버튼", "위로 올려 보다가 맨 아래로"),
                     ("채팅창 위 회색 막대 끌기", "채팅창 크기 조절 (더블클릭 = 다 펼치기)")]),
         ("🕹 캐릭터 (입력칸이 비었을 때)", [("← →", "걷기"), ("↑", "점프"),
                                      ("↓", "💣 폭탄 건네기 (들고 있을 때)"),
-                                     ("← → ↑ ↓ (죽은 뒤)", "👻 유령으로 떠다니며 ✨ 기억 조각 모으기")]),
+                                     ("← → ↑ ↓ (죽은 뒤)", "👻 유령으로 떠다니며 🌟 기억 조각 모으기")]),
         ("🖱 클릭", [("캐릭터·이름 클릭", "투표·능력 대상 고르기 / 대상이 아니면 그 사람 장갑·전적 카드"),
-                    ("직업 칩 클릭", "직업 설명"), ("F1 · ⌨ 버튼", "이 단축키 가이드")]),
+                    ("직업 칩 클릭", "직업 설명"), ("F1 · ? 버튼", "이 단축키 가이드")]),
     ]
 
     def open_keys(self):
-        """⌨ 단축키 가이드."""
+        """? 단축키 가이드."""
         tk = self.tk
-        _, body = self.popup("keywin", "⌨ 단축키", 440, 560)
-        tk.Label(body, text="⌨ 단축키 가이드", bg=BG, fg=TXT, font=self.f(14, True), anchor="w").pack(fill="x")
+        _, body = self.popup("keywin", "? 단축키", 440, 560)
+        tk.Label(body, text="? 단축키 가이드", bg=BG, fg=TXT, font=self.f(14, True), anchor="w").pack(fill="x")
         tk.Label(body, text="F1 로 언제든 다시 볼 수 있어요", bg=BG, fg=SUB, font=self.f(9), anchor="w").pack(
             fill="x", pady=(0, self.px(6)))
         for title, rows in self.KEYS:
