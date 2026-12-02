@@ -21,7 +21,7 @@ sys.path.insert(0, HERE)
 import mafia_core as core  # noqa: E402
 import desk as deskmod  # noqa: E402
 
-VERSION = "3.4"
+VERSION = "3.5"
 # 설정(닉네임·고유 ID·창 위치)은 PC마다 따로 — 게임 폴더를 압축해 나눠줘도 ID가 겹치지 않게
 APPDIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SnBMafia")
 SETTINGS = os.path.join(APPDIR, "settings.json")
@@ -994,7 +994,8 @@ class App:
         except Exception:
             inside = True
         base = self.st.get("alpha", 1.0)
-        target = 1.0 if inside else (max(base, 0.92) if now < getattr(self, "flash_until", 0) else base)
+        # 새 채팅이 와도 투명도는 그대로 (예전엔 3.5초 동안 거의 불투명해져서 몰래 하기 불편했음)
+        target = 1.0 if inside else base
         if target != getattr(self, "_alpha_now", None):
             self._alpha_now = target
             try:
