@@ -21,7 +21,7 @@ sys.path.insert(0, HERE)
 import mafia_core as core  # noqa: E402
 import desk as deskmod  # noqa: E402
 
-VERSION = "3.5"
+VERSION = "3.6"
 # 설정(닉네임·고유 ID·창 위치)은 PC마다 따로 — 게임 폴더를 압축해 나눠줘도 ID가 겹치지 않게
 APPDIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SnBMafia")
 SETTINGS = os.path.join(APPDIR, "settings.json")
@@ -442,8 +442,9 @@ class App:
         for d, k in ((-1, "Left"), (1, "Right")):
             self.root.bind_all(f"<KeyPress-{k}>", lambda e, d=d: self.key_walk(d, True, e))
             self.root.bind_all(f"<KeyRelease-{k}>", lambda e, d=d: self.key_walk(d, False, e))
-        self.root.bind_all("<Control-m>", lambda e: (self.toggle_mini(), "break")[1])   # 🗕 간소화 (몰래 모드)
-        self.root.bind_all("<Control-M>", lambda e: (self.toggle_mini(), "break")[1])
+        self.root.bind_all("<Control-m>", lambda e: (self.ctrl_m(), "break")[1])   # 🗕 간소화 (몰래 모드) · 두 번 = 완전 숨김
+        self.root.bind_all("<Control-M>", lambda e: (self.ctrl_m(), "break")[1])
+        self._cm_t = 0.0
         self.card_hold, self.held = False, []
         self.mini = bool(self.st.get("mini"))               # 간소화로 끝냈으면 다음 방도 간소화로
         self.root.bind_all("<KeyPress-Up>", lambda e: self.key_jump())
@@ -809,6 +810,60 @@ class App:
         self.st["mini"] = self.mini
         self.sync_desk()
         self.redraw(True)
+
+    def ctrl_m(self):
+        """Ctrl+M 한 번 = 간소화 켜기/끄기 · 빠르게 두 번 = 창을 완전히 내림 (작업 표시줄로)."""
+        now = time.time()
+        if now < getattr(self, "_cm_block", 0):
+            return
+        if now - self._cm_t < .45:
+            self._cm_t = 0.0
+            if not self.mini:                                 # 첫 번째 눌림으로 꺼졌으면 다시 켜 두고
+                self.toggle_mini()
+            self.hide_all()
+            return
+        self._cm_t = now
+        self.toggle_mini()
+
+    def hide_all(self):
+        """🫥 완전 숨김: 창을 작업 표시줄로 내림 (간소화 상태 유지 → 캐릭터·연출도 없음).
+        되돌리기: 작업 표시줄 아이콘 클릭, 또는 Ctrl+M (Windows)."""
+        self.desk.muted = True
+        for w_ in ("cardwin", "profwin", "popup"):
+            o = getattr(self, w_, None)
+            try:
+                if o is not None and o.winfo_exists():
+                    o.destroy()
+            except Exception:
+                pass
+        try:
+            self.root.iconify()
+        except Exception:
+            self.root.withdraw()
+        self._hidden = True
+        self.root.after(150, self._watch_hidden)
+
+    def _watch_hidden(self):
+        """숨긴 동안: Ctrl+M 을 누르면(포커스가 없어도) 다시 띄움 — Windows 만."""
+        if not getattr(self, "_hidden", False):
+            return
+        if self.root.state() == "normal":                     # 작업 표시줄에서 눌러 다시 열었음
+            self._hidden = False
+            return
+        if sys.platform == "win32":
+            try:
+                import ctypes
+                ks = ctypes.windll.user32.GetAsyncKeyState
+                if ks(0x11) & 0x8000 and ks(0x4D) & 0x8000:       # Ctrl + M
+                    self._hidden = False
+                    self.root.deiconify()
+                    self.root.lift()
+                    self.root.focus_force()
+                    self._cm_block = time.time() + .8         # 손 떼기 전 반복 입력으로 간소화가 풀리지 않게
+                    return
+            except Exception:
+                pass
+        self.root.after(120, self._watch_hidden)
 
     def mini_pick(self, w):
         """간소화 모드: 캐릭터를 못 누르니 이름 목록에서 고르기."""

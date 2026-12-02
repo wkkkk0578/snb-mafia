@@ -1,11 +1,11 @@
 {
- "version": 33,
- "note": "새 채팅이 와도 설정한 투명도 유지",
+ "version": 34,
+ "note": "Ctrl+M 두 번 = 창 완전히 숨기기 (작업 표시줄 / Ctrl+M 으로 다시 열기)",
  "files": {
-  "mafia.py": "cf54a17dc2c0affe403b75082d3fe44766ef9030adcbcfb60ff8976a11cae090",
+  "mafia.py": "1507e11645070540163d71b9a910ca65dece0535bbf71ce72ef52340863b3a03",
   "mafia_core.py": "da1f1eeb27cf1da46f44309d86ad710521cefb51ca15970b66d089832d081626",
   "desk.py": "4cf5e1c2e4fc3d991a589456b3ee5afc48d93b77271227695ff48ecf7e48c6cb",
   "launcher.py": "15435bfff37e642829c67a8b2482b04b2d375d8240eaa7489ff8de4efeb4cd37",
-  "안내.txt": "1577d1c0e1ba860897fc287752b91363bffbe328c822dbb16b94993005192a42"
+  "안내.txt": "7e1f505854b81bb9ddb6ea7c4c43320e56b4a74c7e4855385c682667c10166c1"
  }
 }
