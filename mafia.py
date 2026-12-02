@@ -21,7 +21,7 @@ sys.path.insert(0, HERE)
 import mafia_core as core  # noqa: E402
 import desk as deskmod  # noqa: E402
 
-VERSION = "3.6"
+VERSION = "3.7"
 # 설정(닉네임·고유 ID·창 위치)은 PC마다 따로 — 게임 폴더를 압축해 나눠줘도 ID가 겹치지 않게
 APPDIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SnBMafia")
 SETTINGS = os.path.join(APPDIR, "settings.json")
@@ -445,6 +445,7 @@ class App:
         self.root.bind_all("<Control-m>", lambda e: (self.ctrl_m(), "break")[1])   # 🗕 간소화 (몰래 모드) · 두 번 = 완전 숨김
         self.root.bind_all("<Control-M>", lambda e: (self.ctrl_m(), "break")[1])
         self._cm_t = 0.0
+        self.root.bind_all("<F1>", lambda e: (self.open_keys(), "break")[1])   # ⌨ 단축키 가이드
         self.card_hold, self.held = False, []
         self.mini = bool(self.st.get("mini"))               # 간소화로 끝냈으면 다음 방도 간소화로
         self.root.bind_all("<KeyPress-Up>", lambda e: self.key_jump())
@@ -640,6 +641,8 @@ class App:
         self.b_mini = tk.Button(top, text="🗕", command=self.toggle_mini, bg=PANEL, fg=SUB, relief="flat", bd=0,
                                 font=self.f(11, True), cursor="hand2", activebackground=PANEL)
         self.b_mini.pack(side="right", padx=(0, self.px(8)))
+        tk.Button(top, text="⌨", command=self.open_keys, bg=PANEL, fg=SUB, relief="flat", bd=0, font=self.f(11, True),
+                  cursor="hand2", activebackground=PANEL).pack(side="right")
         self.l_timer = tk.Label(top, text="", bg=PANEL, fg=GOLD, font=self.f(15, True))
         self.l_timer.pack(side="right", padx=self.px(6))
         bar = tk.Frame(self.root, bg=BG)
@@ -812,18 +815,24 @@ class App:
         self.redraw(True)
 
     def ctrl_m(self):
-        """Ctrl+M 한 번 = 간소화 켜기/끄기 · 빠르게 두 번 = 창을 완전히 내림 (작업 표시줄로)."""
+        """Ctrl+M 한 번 = 간소화 켜기/끄기 · 빠르게 두 번 = 창을 완전히 내림 (작업 표시줄로).
+        한 번 눌렀을 땐 0.35초 기다려 보고 두 번째가 없을 때만 간소화를 바꿈 → 두 번 누를 때 창이 커졌다 작아지는 깜빡임 없음."""
         now = time.time()
         if now < getattr(self, "_cm_block", 0):
             return
-        if now - self._cm_t < .45:
-            self._cm_t = 0.0
-            if not self.mini:                                 # 첫 번째 눌림으로 꺼졌으면 다시 켜 두고
+        pend = getattr(self, "_cm_job", None)
+        if pend is not None:                                  # 두 번째 눌림
+            self.root.after_cancel(pend)
+            self._cm_job = None
+            if not self.mini:
                 self.toggle_mini()
             self.hide_all()
             return
-        self._cm_t = now
-        self.toggle_mini()
+
+        def single():
+            self._cm_job = None
+            self.toggle_mini()
+        self._cm_job = self.root.after(350, single)
 
     def hide_all(self):
         """🫥 완전 숨김: 창을 작업 표시줄로 내림 (간소화 상태 유지 → 캐릭터·연출도 없음).
@@ -841,6 +850,7 @@ class App:
         except Exception:
             self.root.withdraw()
         self._hidden = True
+        self._cm_armed = False                                # 지금 누르고 있는 Ctrl+M 을 먼저 뗄 때까지 무시
         self.root.after(150, self._watch_hidden)
 
     def _watch_hidden(self):
@@ -854,7 +864,10 @@ class App:
             try:
                 import ctypes
                 ks = ctypes.windll.user32.GetAsyncKeyState
-                if ks(0x11) & 0x8000 and ks(0x4D) & 0x8000:       # Ctrl + M
+                down = bool(ks(0x11) & 0x8000 and ks(0x4D) & 0x8000)   # Ctrl + M
+                if not down:
+                    self._cm_armed = True                     # 한 번 손을 뗀 뒤에야 다시 열기 가능
+                elif self._cm_armed:
                     self._hidden = False
                     self.root.deiconify()
                     self.root.lift()
@@ -2688,6 +2701,42 @@ class App:
         tk.Label(f, text=text, bg=col, fg=fg, font=self.f(9, True)).pack(side="left", padx=(self.px(2), self.px(6)),
                                                                           pady=self.px(1))
         return f
+
+    KEYS = [
+        ("🫥 몰래 하기", [("Ctrl + M", "간소화 켜기 / 끄기 (채팅창만 작게, 캐릭터·연출 숨김)"),
+                       ("Ctrl + M 빠르게 두 번", "창을 작업 표시줄로 완전히 숨기기"),
+                       ("Ctrl + M (숨긴 상태)", "다시 열기 — 다른 프로그램을 보고 있어도 됨"),
+                       ("🗕 / ⤢ 버튼", "간소화 켜기 / 펼치기")]),
+        ("💬 채팅", [("Enter", "보내기"),
+                    ("우클릭 (채팅 줄)", "↩ 그 사람에게 답장"),
+                    ("더블클릭 (채팅 줄)", "중요한 말 표시"),
+                    ("↓ 새 메시지 버튼", "위로 올려 보다가 맨 아래로"),
+                    ("채팅창 위 회색 막대 끌기", "채팅창 크기 조절 (더블클릭 = 다 펼치기)")]),
+        ("🕹 캐릭터 (입력칸이 비었을 때)", [("← →", "걷기"), ("↑", "점프"),
+                                     ("↓", "💣 폭탄 건네기 (들고 있을 때)"),
+                                     ("← → ↑ ↓ (죽은 뒤)", "👻 유령으로 떠다니며 ✨ 기억 조각 모으기")]),
+        ("🖱 클릭", [("캐릭터·이름 클릭", "투표·능력 대상 고르기 / 대상이 아니면 그 사람 장갑·전적 카드"),
+                    ("직업 칩 클릭", "직업 설명"), ("F1 · ⌨ 버튼", "이 단축키 가이드")]),
+    ]
+
+    def open_keys(self):
+        """⌨ 단축키 가이드."""
+        tk = self.tk
+        _, body = self.popup("keywin", "⌨ 단축키", 440, 560)
+        tk.Label(body, text="⌨ 단축키 가이드", bg=BG, fg=TXT, font=self.f(14, True), anchor="w").pack(fill="x")
+        tk.Label(body, text="F1 로 언제든 다시 볼 수 있어요", bg=BG, fg=SUB, font=self.f(9), anchor="w").pack(
+            fill="x", pady=(0, self.px(6)))
+        for title, rows in self.KEYS:
+            tk.Label(body, text=title, bg=BG, fg=TXT, font=self.f(11, True), anchor="w").pack(fill="x", pady=(self.px(8), self.px(2)))
+            card = tk.Frame(body, bg=PANEL, highlightthickness=1, highlightbackground=LINE)
+            card.pack(fill="x")
+            for k, d in rows:
+                r = tk.Frame(card, bg=PANEL)
+                r.pack(fill="x", padx=self.px(8), pady=self.px(3))
+                tk.Label(r, text=k, bg="#eef1fb", fg="#3346c8", font=self.f(9, True), padx=self.px(6),
+                         pady=self.px(1)).pack(side="left", anchor="n")
+                tk.Label(r, text=d, bg=PANEL, fg=TXT, font=self.f(9), anchor="w", justify="left",
+                         wraplength=self.px(230)).pack(side="left", fill="x", expand=True, padx=(self.px(8), 0))
 
     def open_kb(self):
         """📚 AI 노트: 지난 판들에서 쌓인 교훈 (방장 PC)."""
