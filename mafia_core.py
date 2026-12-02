@@ -3304,6 +3304,27 @@ class Game:
         return sp
 
     def templates(self, pid, intent):
+        out = self._templates(pid, intent)
+        strong = self.voted_yday(pid) and (intent not in ("last_defense", "defend") or any(
+            dd == self.day - 1 and v == pid and t and self.players[t].revealed and self.players[t].role in MAFIA_TEAM
+            for dd, v, t in self.vote_log))                    # 변론에서 '어제 투표 보세요'는 내가 마피아를 찍었을 때만
+        if not strong:                           # 어제 투표가 없었는데 '어제 투표 보세요' 같은 말은 빼기
+            ok = [t for t in out if not re.search(r"어제\s*(투표|누구|왜|.{0,6}찍)|투표\s*기록|투표판", t)]
+            if ok:
+                return ok
+        return out
+
+    def voted_yday(self, pid=None):
+        """어제(직전 낮) 투표가 실제로 있었는지 — pid 를 주면 그 사람이 누군가를 찍었는지까지."""
+        d = self.day - 1                                       # 낮 N 의 '어제' = N-1 일 투표
+        if d < 1:
+            return False
+        vs = [(v, t) for dd, v, t in self.vote_log if dd == d]
+        if not vs:
+            return False
+        return pid is None or any(v == pid and t for v, t in vs)
+
+    def _templates(self, pid, intent):
         pers = PERSONAS.get(self.players[pid].persona, {})
         sp, own = self.speech(pid), pers.get("speech", "jon")
         if sp == "ban":
@@ -3696,7 +3717,8 @@ class Game:
                     memo=[f"{d_}일 {ph_}: {m_}" for d_, ph_, m_ in (b.memos[-6:] if b else [])],
                     fmt={"vote_decide": "vote", "judge_decide": "judge", "night_decide": "night"}.get(intent, "chat"),
                     ability=ROLE_INFO.get(p.role, ("", ""))[1],
-                    lessons=self.kb_lines(), avoid=self.kb.avoid() if self.kb else [])
+                    lessons=self.kb_lines(), avoid=self.kb.avoid() if self.kb else [],
+                    yvote=self.voted_yday(), my_yvote=self.voted_yday(pid))
 
     def _hot(self, o):
         """흥분한 순간(몰림·반박·결정적 순간) → 비속어 쓰는 캐릭터는 가끔 급발진 한마디를 붙임 (약한 것만)."""
@@ -5658,6 +5680,10 @@ def make_claude_stylist(api_key, model="claude-haiku-5-5", model_big=None):
                      if req.get("lessons") else "")
                   + (("[식상한 말 — 지난 판들에서 AI 들이 너무 자주 써서 피할 것]: " + " / ".join(req["avoid"]) + "\n")
                      if req.get("avoid") else "")
+                  + ("[주의] 어제 투표가 없었음 (첫날이거나 처형 투표가 없던 날) — '어제 투표 보세요/봐' 같은 말 금지\n"
+                     if req.get("yvote") is False else
+                     "[주의] 나는 어제 아무도 안 찍었음(기권) — 내 어제 투표를 근거로 들지 말 것\n"
+                     if req.get("my_yvote") is False else "")
                   + "[사람처럼 말하기]\n"
                   "- 정해진 문장 틀 말고 진짜 단톡방 직장인처럼. 같은 뜻도 매번 다른 단어·어순으로.\n"
                   "- 구어체 자연스럽게: '아니 근데', '솔직히', '음..', 'ㄹㅇ', 'ㅇㅇ', 'ㅋㅋ', '헐', '잠깐만' 같은 말을 상황 맞게 (매번 X).\n"

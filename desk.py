@@ -833,6 +833,12 @@ def monitor_of(root):
         return None
 
 
+def work_area_of(root):
+    """채팅창이 있는 모니터의 작업 영역 (x, y, w, h) — Windows 만, 아니면 None."""
+    got = monitor_of(root)
+    return got[1] if got else None
+
+
 class LayeredWin:
     """PIL RGBA 그림 한 장을 보여주는 테두리 없는 반투명 창 (먼작귀펫 Layered 와 같음)."""
     _api = None

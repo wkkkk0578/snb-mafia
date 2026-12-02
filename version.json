@@ -1,11 +1,11 @@
 {
- "version": 35,
- "note": "Ctrl+M 두 번 숨기기 수정 + ⌨ 단축키 가이드(F1)",
+ "version": 36,
+ "note": "몰래모드(이름 변경·위 제목만 채팅실/시간) + 펼칠 때 창이 화면 밖으로 안 나가게 + 유령 속삭임 버튼 줄바꿈 + 변론 '어제 투표' 오류 수정",
  "files": {
-  "mafia.py": "5917ffe48873284ef1178a9ed5c26239431a3ac2061312ec062d2d7907005cb5",
-  "mafia_core.py": "da1f1eeb27cf1da46f44309d86ad710521cefb51ca15970b66d089832d081626",
-  "desk.py": "4cf5e1c2e4fc3d991a589456b3ee5afc48d93b77271227695ff48ecf7e48c6cb",
+  "mafia.py": "7f9e9ed974a59b7b5d19037da8cf46f2dd515b9ec13651960e657ffb039a6244",
+  "mafia_core.py": "2e2b250b5d12908af30a7982d91fd155dd0cb9de4f7ab1acc0c979075aa29871",
+  "desk.py": "22da0825bb7b75942a0beb5ea4873f926e15b05334abc833f5dc84b9b8ce8e8e",
   "launcher.py": "15435bfff37e642829c67a8b2482b04b2d375d8240eaa7489ff8de4efeb4cd37",
-  "안내.txt": "5fb5b62faad1982ea2be11b24eb6de3eb1f80588345b086c948b503cbe2ea4f4"
+  "안내.txt": "b9930005c4deed65c500871568daa9d4c19dd51b20db922e2aa6b5a1aed346d4"
  }
 }
