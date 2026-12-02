@@ -1,11 +1,11 @@
 {
- "version": 37,
- "note": "네모(액박)로 뜨던 기호 아이콘 교체",
+ "version": 38,
+ "note": "🎲 직업 구성 랜덤 + 카드 수=인원 수 + 카드 그림 안 뜨던 문제 수정",
  "files": {
-  "mafia.py": "181593189395f2806472e957bbb89ab231c98900581971ff86f3ce903d5ac066",
-  "mafia_core.py": "55808a00602ba818ba3c5f1d9fd41475c41ddd6448e597bbeb322b30d3863ab5",
+  "mafia.py": "37625b059c7986403017daa8694b53670f2c18c2ebf4577a31c42230ae91e99e",
+  "mafia_core.py": "e0cb3cbec175f53b6f6348df02562bca4b0e7ebfd7b0da13d6a72c5a2c5d1c05",
   "desk.py": "220e371e137ef886a8b96e9601aa0993be456372d315ddece07c6521c6a2e479",
   "launcher.py": "15435bfff37e642829c67a8b2482b04b2d375d8240eaa7489ff8de4efeb4cd37",
-  "안내.txt": "b9930005c4deed65c500871568daa9d4c19dd51b20db922e2aa6b5a1aed346d4"
+  "안내.txt": "086050b4f10092474ea7eafccdb80674a64422616d68e54c4742f3706545e848"
  }
 }

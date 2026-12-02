@@ -152,8 +152,11 @@ WIN_TEXT = {"mafia": "마피아 팀 수가 나머지 이상이 되면 승리", "
             "jester": "투표로 처형되면 혼자 승리 (게임은 계속)"}
 
 # 켜고 끌 수 있는 직업 → 들어가는 최소 인원 (넣는 순서대로)
-OPTIONAL = {"기자": 6, "스파이": 7, "사기꾼": 7, "군인": 8, "연인": 8, "인사팀": 9, "성직자": 12, "월급루팡": 9,
-            "마담": 10, "정치인": 10, "영매": 11}
+OPTIONAL = {"기자": 5, "스파이": 7, "사기꾼": 7, "군인": 6, "연인": 6, "인사팀": 8, "성직자": 8, "월급루팡": 7,
+            "마담": 9, "정치인": 8, "영매": 9}
+# 🎲 시민 편 특수 직업은 판마다 랜덤: 몇 자리인지는 인원으로 정하고(밸런스), 어떤 직업인지는 아래에서 무게대로 뽑음
+RAND_TOWN = {"기자": 1.0, "군인": 1.0, "연인": .9, "월급루팡": .8, "정치인": .8, "영매": .7, "성직자": .55}
+SPECIAL_SLOTS = {4: 0, 5: 0, 6: 1, 7: 2, 8: 2, 9: 3, 10: 3, 11: 4, 12: 4}   # 경찰·의사 말고 특수 직업 자리 수
 BOARD_ORDER = ["마피아", "스파이", "사기꾼", "인사팀", "마담", "경찰", "의사", "기자", "군인", "성직자", "정치인", "영매",
                "연인", "시민", "월급루팡"]
 HELPERS = ("스파이", "사기꾼", "인사팀", "마담")            # 마피아 편 도우미 자리 (판마다 랜덤)
@@ -165,10 +168,10 @@ def team_size(n):
 
 
 def role_plan(n, off=(), rng=None):
-    """인원수 → 직업 목록. off: 끈 직업. rng 가 있으면 랜덤 자리(도우미·연인·월급루팡)를 실제로 뽑음.
-    rng 가 없으면 '대표 구성' (직업판 표시용)."""
+    """인원수 → 직업 목록. off: 끈 직업. rng 가 있으면 랜덤 자리(도우미·시민 특수 직업)를 실제로 뽑음.
+    rng 가 없으면 '대표 구성' (직업판 표시용: 무게 높은 순)."""
     n = max(MIN_PLAYERS, min(MAX_PLAYERS, int(n)))
-    on = lambda r: r not in off and n >= OPTIONAL[r]   # noqa: E731
+    on = lambda r: r not in off and n >= OPTIONAL.get(r, 0)   # noqa: E731
     T = team_size(n)
     mafia = 2 if n >= 12 else 1
     pool = [r for r in HELPERS if on(r)]
@@ -177,19 +180,33 @@ def role_plan(n, off=(), rng=None):
         rng.shuffle(pool)
     team = pool[:hn]
     mafia += hn - len(team)
-    town = ["경찰", "의사"] + [r for r in ("기자", "군인", "성직자", "정치인", "영매") if on(r)]
-    roles = ["마피아"] * mafia + team + town
-    cit = n - len(roles)
-    while cit < 0 and len(town) > 2:                          # 자리가 모자라면 뒤쪽 시민 직업부터 뺌
-        roles.remove(town.pop())
-        cit += 1
+    roles = ["마피아"] * mafia + team + ["경찰", "의사"]
+    free = n - len(roles)                                     # 시민 편 남은 자리
+    slots = min(SPECIAL_SLOTS.get(n, 2), max(0, free - 1))   # 시민 1명은 남겨 둠
+    cand = {r: w for r, w in RAND_TOWN.items() if on(r)}
+    picked = []
+    while slots > 0 and cand:
+        if rng:
+            tot = sum(cand.values())
+            x, acc = rng.random() * tot, 0.0
+            r = next(iter(cand))
+            for r_, w in cand.items():
+                acc += w
+                if x <= acc:
+                    r = r_
+                    break
+        else:
+            r = max(cand, key=cand.get)
+        cand.pop(r)
+        need = 2 if r == "연인" else 1
+        if need > free - 1 - (len(picked) + picked.count("연인")):
+            continue
+        picked.append(r)
+        slots -= 1
     extra = []
-    if on("연인") and cit >= 2 and (rng.random() < .5 if rng else True):
-        extra += ["연인", "연인"]
-        cit -= 2
-    if on("월급루팡") and cit >= 1 and (rng.random() < .5 if rng else True):
-        extra.append("월급루팡")
-        cit -= 1
+    for r in picked:
+        extra += ["연인", "연인"] if r == "연인" else [r]
+    cit = n - len(roles) - len(extra)
     return roles + extra + ["시민"] * cit
 
 
@@ -205,7 +222,7 @@ def roles_text(roles):
 def plan_text(n, off=()):
     """대기실·직업판 안내: 랜덤 자리는 후보로 표시."""
     n = max(MIN_PLAYERS, min(MAX_PLAYERS, int(n)))
-    on = lambda r: r not in off and n >= OPTIONAL[r]   # noqa: E731
+    on = lambda r: r not in off and n >= OPTIONAL.get(r, 0)   # noqa: E731
     roles = role_plan(n, off)
     pool = [r for r in HELPERS if on(r)]
     hn = sum(1 for r in roles if r in HELPERS)
@@ -214,16 +231,14 @@ def plan_text(n, off=()):
     out.append("마피아" if mc == 1 else f"마피아{mc}")
     if hn:
         out.append(("/".join(pool) + (" 중 " + str(hn) if hn < len(pool) else "")) if len(pool) > hn else " · ".join(pool[:hn]))
-    for r in BOARD_ORDER:
-        if r in ("마피아", "시민", "연인", "월급루팡") or r in HELPERS:
-            continue
-        if roles.count(r):
-            out.append(r)
-    base = role_plan(n, set(off) | {"연인", "월급루팡"})
-    c = base.count("시민")
-    ex = [x for x in ("연인2" if "연인" in roles else "", "월급루팡" if on("월급루팡") and c >= 1 else "") if x]
+    out.append("경찰 · 의사")
+    sp = sum(1 for r in roles if r in RAND_TOWN) - (1 if "연인" in roles else 0)
+    cand = [r for r in RAND_TOWN if on(r)]
+    if sp and cand:
+        out.append(f"🎲 특수 직업 {sp}개 랜덤 ({'/'.join(cand)})")
+    c = roles.count("시민")
     if c:
-        out.append(f"시민{c}" + (f" (랜덤으로 {'/'.join(ex)})" if ex else ""))
+        out.append(f"나머지 시민")
     return " · ".join(out)
 
 

@@ -21,14 +21,31 @@ sys.path.insert(0, HERE)
 import mafia_core as core  # noqa: E402
 import desk as deskmod  # noqa: E402
 
-VERSION = "3.9"
+VERSION = "4.0"
 # 설정(닉네임·고유 ID·창 위치)은 PC마다 따로 — 게임 폴더를 압축해 나눠줘도 ID가 겹치지 않게
 APPDIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SnBMafia")
 SETTINGS = os.path.join(APPDIR, "settings.json")
 ROLE_HIST = os.path.join(APPDIR, "role_history.json")    # 사람별 최근 직업 (방장 PC) — 시민만 계속 나오지 않게
 STATS = os.path.join(APPDIR, "my_stats.json")             # 내 전적 (내 PC 에 저장 → 누가 방장이든 이어짐)
 APP_NAME = "아기새 채팅방"                                 # 🐣 남이 볼 수 있는 곳(창 제목·작업 표시줄·시작 화면)에 쓰는 위장 이름
-KBFILE = os.path.join(APPDIR, "kb.json")                   # 📚 AI 지식 베이스 (게임 전반 교훈, 방장 PC)
+KBFILE = os.path.join(APPDIR, "kb.json")
+ERRLOG = os.path.join(APPDIR, "error.log")
+
+
+def log_error(where, exc=None):
+    """화면에 안 보이는 오류를 %APPDATA%\\SnBMafia\\error.log 에 남김 (문제 찾기용, 최근 것만)."""
+    import traceback
+    try:
+        txt = "".join(traceback.format_exception(*exc)) if exc else traceback.format_exc()
+        os.makedirs(APPDIR, exist_ok=True)
+        old = ""
+        if os.path.exists(ERRLOG):
+            with open(ERRLOG, encoding="utf-8", errors="ignore") as f:
+                old = f.read()[-60000:]
+        with open(ERRLOG, "w", encoding="utf-8") as f:
+            f.write(old + f"\n[{time.strftime('%Y-%m-%d %H:%M:%S')}] v{VERSION} {where}\n{txt}")
+    except Exception:
+        pass                   # 📚 AI 지식 베이스 (게임 전반 교훈, 방장 PC)
 LOGDIR = os.path.join(APPDIR, "logs")                     # 판별 채팅 기록 · 이상한 말 표시
 OLD_SETTINGS = os.path.join(HERE, "settings.json")
 
@@ -393,6 +410,7 @@ class App:
         if self.st is None:                      # 옛 위치(게임 폴더)의 설정은 닉네임 등만 가져오고 ID는 새로
             self.st = {k: v for k, v in read_json(OLD_SETTINGS, {}).items() if k != "id"}
         self.root = tk.Tk()
+        self.root.report_callback_exception = lambda *a: log_error("tk", a)
         self.root.title(APP_NAME)                          # 🐣 바깥에 보이는 이름은 위장 (작업 표시줄·창 제목)
         try:
             from PIL import ImageTk
@@ -1647,8 +1665,8 @@ class App:
             try:
                 self.card_draw(v["me"], len(v.get("players", [])))
             except Exception:
-                import traceback
-                traceback.print_exc()
+                log_error("card_draw_start")
+                self.release_hold()
         self.view, self.view_at = v, now
         # 🕒 초시계: 받은 남은 시간을 그대로 쓰면 네트워크 지연 때문에 1초씩 왔다 갔다 함 → 내 시계로 마감 시각을 잡고,
         #   같은 단계에선 1.5초 넘게 어긋날 때(시간 연장 등)만 다시 맞춤
@@ -2187,6 +2205,7 @@ class App:
             old.destroy()
         role, team = me["role"], core.ROLE_INFO.get(me["role"], ("town",))[0]
         self.card_hold, self.held = True, []
+        self.desk.muted = True                                    # 카드 보는 동안 바탕화면 연출이 카드를 가리지 않게
         self.root.after(40000, self.release_hold)                  # 혹시 창이 안 닫혀도 40초 뒤엔 풀기
         W, H = self.px(760), self.px(520)
         w = self.cardwin = tk.Toplevel(self.root)
@@ -2202,20 +2221,22 @@ class App:
         front = deskmod.role_card_img(role, team, self.px(190))
         keep = []
 
+        w._keep = keep                                            # 그림 참조를 창에 붙여 둠 (안 그러면 애니메이션이 끝난 뒤
+                                                                  #  파이썬이 그림을 지워서 카드가 빈칸으로 보였음)
+
         def tkimg(im):
             ph = ImageTk.PhotoImage(im, master=self.root)
             keep.append(ph)
-            if len(keep) > 40:
-                del keep[:20]
             return ph
 
         bph = tkimg(back)
-        k = max(3, min(7, n))
+        k = max(3, min(12, n or 3))                           # 카드 수 = 이번 판 인원 수
+        sp = min(cw * .62, (W - self.px(70) - cw) / max(1, k - 1))   # 많으면 촘촘하게 겹쳐서 화면 안에
         cards = []
         cy = H * .5
         for i in range(k):
             ang = (i - (k - 1) / 2)
-            tx, ty = W / 2 + ang * cw * .62, cy + abs(ang) * self.px(8)
+            tx, ty = W / 2 + ang * sp, cy + abs(ang) * self.px(6 if k > 8 else 8)
             it = cv.create_image(W / 2, H + cw, image=bph)
             cards.append(dict(it=it, tx=tx, ty=ty, x=W / 2, y=H + cw))
         title = cv.create_text(W / 2, self.px(46), text="🎴 직업 카드를 한 장 고르세요", fill="#f5e6b8",
@@ -2253,7 +2274,11 @@ class App:
             return im.filter(ImageFilter.GaussianBlur(r * .22))
 
         def reveal():
+            if st.get("shown"):
+                return
+            st["shown"] = True
             cv.delete("all")
+            w.lift()
             gl = cv.create_image(W * .34, H * .5, image=tkimg(glow_img(self.px(190))))
             cv.lower(gl)
             cv.create_image(W * .34, H * .5, image=tkimg(front))
@@ -2284,6 +2309,22 @@ class App:
         def tick():
             if not w.winfo_exists():
                 return
+            try:
+                if not tick_body():
+                    w.after(30, tick)
+            except Exception:
+                log_error("card_draw")
+                try:
+                    reveal()                                      # 애니메이션이 실패해도 결과 카드는 꼭 보여 주기
+                except Exception:
+                    log_error("card_reveal")
+                    close()
+
+        def tick_body():
+            st["n"] = st.get("n", 0) + 1
+            if st["n"] % 10 == 0:                                 # 바탕화면 효과 창에 가리지 않게
+                w.lift()
+                w.attributes("-topmost", True)
             el = time.time() - st["t"]
             ph = st["phase"]
             if ph == "deal":
@@ -2317,8 +2358,8 @@ class App:
                     cv.itemconfigure(c["it"], image=tkimg(src.resize((nw, src.height))))
                 else:
                     reveal()
-                    return
-            w.after(30, tick)
+                    return True
+            return False
 
         tick()
 
@@ -2327,6 +2368,7 @@ class App:
         if not self.card_hold:
             return
         self.card_hold = False
+        self.desk.muted = self.mini
         held, self.held = self.held, []
         for c in held:
             k = c["k"]
@@ -3021,8 +3063,8 @@ class App:
                 cnt = real.get(role, 0)
             elif role in core.HELPERS and on(role) and len(hpool) > hn:
                 rand, cnt = "랜덤 후보", 0
-            elif role in ("연인", "월급루팡") and on(role):
-                rand, cnt = "50% 등장", 0
+            elif role in core.RAND_TOWN and on(role):
+                rand, cnt = "🎲 랜덤 후보", 0
             need = core.OPTIONAL.get(role)
             is_mafia = core.ROLE_INFO[role][0] == "mafia"
             is_j = core.ROLE_INFO[role][0] == "jester"
