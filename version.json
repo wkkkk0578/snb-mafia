@@ -1,10 +1,10 @@
 {
- "version": 31,
- "note": "🐣 아기새 채팅방으로 위장 (창 제목·작업 표시줄·시작 화면·아이콘)",
+ "version": 32,
+ "note": "간소화 중 바탕화면 연출 완전히 끔 + 다른 모니터로 옮기면 캐릭터·연출도 따라감",
  "files": {
-  "mafia.py": "723d82ebf1502679c3de9faa3c7ac42da7b0f14137c5c6cd9abd49ab4c10df76",
+  "mafia.py": "b14c38d37d3ea87353ea9541b3fa90af29e4c5a038ed78ac916bc3a9f5c31ef3",
   "mafia_core.py": "da1f1eeb27cf1da46f44309d86ad710521cefb51ca15970b66d089832d081626",
-  "desk.py": "552b6f72b735666fe026eadb48d7d854587005d01981515c90a9ee0e5d60b508",
+  "desk.py": "4cf5e1c2e4fc3d991a589456b3ee5afc48d93b77271227695ff48ecf7e48c6cb",
   "launcher.py": "15435bfff37e642829c67a8b2482b04b2d375d8240eaa7489ff8de4efeb4cd37",
   "안내.txt": "1577d1c0e1ba860897fc287752b91363bffbe328c822dbb16b94993005192a42"
  }

@@ -21,7 +21,7 @@ sys.path.insert(0, HERE)
 import mafia_core as core  # noqa: E402
 import desk as deskmod  # noqa: E402
 
-VERSION = "3.3"
+VERSION = "3.4"
 # 설정(닉네임·고유 ID·창 위치)은 PC마다 따로 — 게임 폴더를 압축해 나눠줘도 ID가 겹치지 않게
 APPDIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "SnBMafia")
 SETTINGS = os.path.join(APPDIR, "settings.json")
@@ -1972,7 +1972,7 @@ class App:
     def desk_anchor(self):
         """무대 중심 = 채팅창 가로 가운데 (논리 px)."""
         try:
-            return (self.root.winfo_rootx() + self.root.winfo_width() / 2) / deskmod.SC["v"]
+            return (self.root.winfo_rootx() - deskmod.MON["x"] + self.root.winfo_width() / 2) / deskmod.SC["v"]
         except Exception:
             return self.desk.W / 2
 
@@ -2097,8 +2097,9 @@ class App:
         w = self.cardwin = tk.Toplevel(self.root)
         w.overrideredirect(True)
         w.attributes("-topmost", True)
-        sx, sy = self.root.winfo_screenwidth(), self.root.winfo_screenheight()
-        w.geometry(f"{W}x{H}+{(sx - W) // 2}+{(sy - H) // 2}")
+        M = deskmod.MON                                           # 채팅창이 있는 모니터 가운데
+        sx, sy = M["w"] or self.root.winfo_screenwidth(), M["h"] or self.root.winfo_screenheight()
+        w.geometry(f"{W}x{H}+{M['x'] + (sx - W) // 2}+{M['y'] + (sy - H) // 2}")
         cv = tk.Canvas(w, width=W, height=H, bg="#121829", highlightthickness=2, highlightbackground="#d4af37")
         cv.pack(fill="both", expand=True)
         cw = self.px(120)

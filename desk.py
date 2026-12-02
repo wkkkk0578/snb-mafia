@@ -804,6 +804,35 @@ def transform(im, flip=False, sx=1.0, sy=1.0, angle=0):
 
 # ---------------------------------------------------------------- 창 (Windows 반투명 창 / 점검용 가짜)
 
+MON = {"x": 0, "y": 0, "w": 0, "h": 0}                    # 채팅창이 있는 모니터 (실제 px). 다른 모니터로 옮기면 따라감
+
+
+def monitor_of(root):
+    """채팅창이 올라가 있는 모니터의 (전체 영역, 작업 영역) — Windows 만."""
+    if not WIN:
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class MI(ctypes.Structure):
+            _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT),
+                        ("dwFlags", wintypes.DWORD)]
+        u = ctypes.windll.user32
+        u.GetAncestor.restype, u.GetAncestor.argtypes = ctypes.c_void_p, [ctypes.c_void_p, ctypes.c_uint]
+        u.MonitorFromWindow.restype, u.MonitorFromWindow.argtypes = ctypes.c_void_p, [ctypes.c_void_p, wintypes.DWORD]
+        hw = u.GetAncestor(root.winfo_id(), 2)
+        hm = u.MonitorFromWindow(hw, 2)                                   # 가장 가까운 모니터
+        mi = MI()
+        mi.cbSize = ctypes.sizeof(MI)
+        if not u.GetMonitorInfoW(ctypes.c_void_p(hm), ctypes.byref(mi)):
+            return None
+        m, w = mi.rcMonitor, mi.rcWork
+        return (m.left, m.top, m.right - m.left, m.bottom - m.top), (w.left, w.top, w.right - w.left, w.bottom - w.top)
+    except Exception:
+        return None
+
+
 class LayeredWin:
     """PIL RGBA 그림 한 장을 보여주는 테두리 없는 반투명 창 (먼작귀펫 Layered 와 같음)."""
     _api = None
@@ -893,7 +922,7 @@ class LayeredWin:
             self.show(self.im)
 
     def place(self, x, y):
-        pos = (int(x), int(y))
+        pos = (int(x) + MON["x"], int(y) + MON["y"])           # 지금 모니터 기준 → 실제 화면 좌표
         if pos != self.pos:
             self.pos = pos
             self.api()[2].SetWindowPos(self.hwnd, None, pos[0], pos[1], 0, 0, 0x1 | 0x4 | 0x10)
@@ -966,7 +995,7 @@ class Dim:
             self.win = tk.Toplevel(root)
             self.win.overrideredirect(True)
             self.win.configure(bg=color)
-            self.win.geometry(f"{w}x{h}+0+0")
+            self.win.geometry(f"{w}x{h}+{MON['x']}+{MON['y']}")
             self.win.attributes("-alpha", 0.0)
             self.win.attributes("-topmost", True)
             self.win.update_idletasks()
@@ -1230,6 +1259,8 @@ class Desk:
         self.WP, self.HP = root.winfo_screenwidth(), root.winfo_screenheight()
         self.W = self.WP / SC["v"]
         self.ground = work_bottom(self.HP - 48 * SC["v"]) / SC["v"]
+        MON.update(x=0, y=0, w=self.WP, h=self.HP)
+        self._mon_t, self._mon = 0.0, None
         self.avs, self.views = {}, {}
         self.me, self.sims = None, set()
         self.banners, self.cur = [], None
@@ -1454,8 +1485,36 @@ class Desk:
             traceback.print_exc()
         self.root.after(1000 // FPS, self.loop)
 
+    def check_monitor(self, now):
+        """채팅창을 다른 모니터로 옮기면 캐릭터·효과도 그 모니터로."""
+        if now - self._mon_t < .5:
+            return
+        self._mon_t = now
+        got = monitor_of(self.root)
+        if not got or got == self._mon:
+            return
+        first = self._mon is None
+        self._mon = got
+        (mx, my, mw, mh), (wx, wy, ww, wh) = got
+        oldW = self.W
+        MON.update(x=mx, y=my, w=mw, h=mh)
+        self.WP, self.HP = mw, mh
+        self.W = mw / SC["v"]
+        self.ground = (wy + wh - my) / SC["v"]
+        if not first:
+            for a in self.avs.values():                         # 같은 비율 자리로
+                a.x = max(SIZE / 2, min(self.W - SIZE / 2, a.x * self.W / max(1, oldW)))
+            self.zc = None
+            if self.ghost:
+                self.ghost["x"] = min(self.ghost["x"], self.W - SIZE / 2)
+            if self.cur:                                        # 떠 있던 연출은 새 모니터에서 다시
+                self.cur["dimw"].destroy()
+                self.cur["text"].destroy()
+                self.cur = None
+
     def frame(self, now=None):
         now = now or time.time()
+        self.check_monitor(now)
         avs = list(self.avs.values())
         self.compute_zone()
         _, _, lo, hi = self.zone
@@ -1472,10 +1531,12 @@ class Desk:
         else:
             self.draw_extra(now)
             self.draw_ghost(now)
-        if getattr(self, "muted", False) and self.cur:
-            self.cur["dimw"].destroy()
-            self.cur["text"].destroy()
-            self.cur = None
+        if getattr(self, "muted", False):
+            self.banners.clear()                                # 간소화 전에 줄 서 있던 연출도 버림
+            if self.cur:
+                self.cur["dimw"].destroy()
+                self.cur["text"].destroy()
+                self.cur = None
         self.step_banner(now)
         if WIN and now - self.last_top > 1.5 and not self.cur:
             self.last_top = now
